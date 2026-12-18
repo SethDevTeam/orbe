@@ -2,11 +2,25 @@
 
 ## §G — Goal
 
-Open-source CRM for Colombian SME entrepreneurs.
-Phase 1: Inventory MVP — no auth, no billing.
-UX: Nequi, Nu, WhatsApp — fast, bold, minimal, tactile.
-Feel: immersive, magical, instant.
-Principles: reduce cognitive-load always · transmit the mood explicitly, not as decoration.
+Open-source CRM platform for Colombian SME entrepreneurs.
+Phase 1 (MVP): the INVENTORY module only — clear, fast, accessible.
+
+Orbe is a mission control, not a CRUD screen: the orb answers, at a glance —
+1. What needs my attention now?
+2. Which decision is pending, and what is the evidence for each option?
+3. What is happening everywhere else?
+
+Orbe is also a PLATFORM: modules are the units of work (inventory first; billing,
+transport/parking and others later). Every module is operable through UI, API, CLI and TUI.
+
+The assistant is an orchestrator, not a chatbot: input (text/voice/API) → decision model →
+enqueued task → atomic execution → real feedback. States are deterministic
+(Working · Checking · Ready · Needs your decision).
+
+UX: Nequi, Nu, WhatsApp — fast, bold, minimal, tactile; arcane-modern (eigengrau + purple +
+crystal + stardust yellow). See DESIGN.md.
+Principles: reduce cognitive-load always · transmit the mood explicitly, not as decoration ·
+the orb is the character.
 
 ## §C — Constraints
 
@@ -16,7 +30,7 @@ Principles: reduce cognitive-load always · transmit the mood explicitly, not as
 | C2 | Rust backend — Axum 0.8, Clean Architecture (Core/Flow/Gate/Wire) |
 | C3 | Dioxus 0.7 + RSX + signals — fullstack over Axum, WASM (web/desktop/mobile) |
 | C4 | Standard paths — `crates/orbe-api/`, `database/{schema,seeds}/`, `config/`, `scripts/`, `docs/{decisions,decks,archive}/`. No numeric-prefixed dirs. Framework names (`src/`, `public/`) never renamed. See CONVENTIONS §1 |
-| C5 | jj (jujutsu) VCS — remotes: `upd` (private primary, `upd-git@ssh.upd.dev:jjpb/Orbe.git`) · `codeberg` (public mirror, `SethDev/Orbe`) · `github` (public mirror, `jjpb44/Orbe`). All three track `main`; `just push` fans out |
+| C5 | jj (jujutsu) VCS — remotes: `upd` (private primary, `upd-git@ssh.upd.dev:jjpb/Orbe.git`) · `codeberg` (public mirror, `SethDev/Orbe`) · `github` (public mirror, `SethDevTeam/orbe`). All three track `main` + `develop`; `just push` fans out |
 | C6 | No auth, no billing, no hosted CI for Phase 1 — local gate only (`just ci`) |
 | C7 | Dark-first UI — no light theme MVP |
 | C8 | Single monorepo, single crate `orbe-api` under a root Cargo workspace. A second crate only when a second consumer exists |
@@ -29,11 +43,20 @@ Principles: reduce cognitive-load always · transmit the mood explicitly, not as
 | C15 | License = **AGPL-3.0-only** (`LICENSE`). Commercial offering = hosted service, not the code. Trademark reserved. See `docs/legal/COMMERCIAL.md` |
 | C16 | `br` (beads) is a **local** tracker — `.beads/` is never committed (only `.beads/.gitignore`). Public issues live on the remotes; `scripts/br-sync.sh` mirrors br → tracker |
 | C17 | Branching — `develop` is the integration branch (moves on every `just commit`); `main` is stable and only moves via `just release`. Both pushed to upd/codeberg/github |
+| C18 | Module contract — every module exposes typed operations (idempotent, `dry-run`), events and an audit trail. The assistant reaches a module ONLY through its contract, never its storage |
+| C19 | Task safety — every mutating task is atomic (all-or-nothing) with a verifiable rollback; destructive or bulk changes require explicit human approval before execution |
+| C20 | Task determinism — a task's state is computed by the harness (Working · Checking · Ready · Needs your decision), never guessed by a model |
+| C21 | Time budget — simple data updates < 5 s; planned work ≤ 1 h; HARD CAP 30 min for the hardest task (split and warn instead of overrunning) |
+| C22 | Real feedback — progress is reported visually, audibly and haptically as it happens; audio off by default, `aria-live` always |
+| C23 | Dirty data — duplicate SKUs, near-duplicates, typos, mixed units and absurd prices are DETECTED and PROPOSED, never auto-corrected; human confirms |
+| C24 | Decision model — a small typed-question decision model (Liquid AI d1 class, or our own) behind a swappable interface; rules are the floor, model is the upgrade |
+| C25 | No work collisions — one writer per resource (leases); independent verification proportional to risk |
 
 ### Change log
 - 2026-11-10 — AGPL-3.0-only + hosted-service model (C15). Beads local-only with br→tracker mirror (C16). Branching `develop`→`main` (C17). Web fix: `asset!()` leaked absolute FS paths into SSR HTML (CSS + PWA manifest were 404) → root-relative paths. Android APK builds (T30).
 - 2026-07-13 — Top-level P/R/A → Q/W/Z (C4, C12, T2, T5, T6 paths updated).
 - 2026-11-09 — Q/W/Z → standard paths (C4, all §T paths). Root Cargo workspace added (C8). Local CI gate `just ci` (C6, C13). Money pinned to `i64` cents (C14) — §I reconciled with code. Remotes split primary/mirror (C5). presenterm narrowed to interactive decks; client PDFs → typst (C12).
+- 2026-12-19 — Platform + assistant model: mission-control goal, module contract, assistant harness (deterministic states, atomic tasks, 30-min hard cap, real feedback, dirty-data detection), competitive/marketing docs. C18–C25, V11–V16, T38–T48.
 
 ## §I — Interfaces
 
@@ -105,6 +128,12 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | V8 | SurrealDB writes datetime/record fields via parametric query w/ server-side `time::now()` + `type::thing('table',$id)` — ⊥ `.content()`/`.merge()` w/ serde `DateTime` ISO string \| tuple-as-record (SCHEMAFULL rejects both) |
 | V9 | Money = `i64` minor units end-to-end (`*_cents` in Rust, `int` in SurrealDB) — ⊥ `float`/`decimal`/string money |
 | V10 | `Cargo.lock` committed — never deleted or regenerated without a green `just ci` + deliberate bump (B2) |
+| V11 | Every assistant task is idempotent and recorded as a `br` issue (queue = audit trail) |
+| V12 | Every mutating task is atomic: either the whole change lands or none of it (verifiable rollback) |
+| V13 | No two concurrent tasks write the same resource (lease per resource) |
+| V14 | Duplicate/typo detection only ever proposes; auto-correction of detected anomalies is forbidden |
+| V15 | Hard cap: no task exceeds 30 min; over-budget work is split and the user is warned |
+| V16 | Module isolation — the assistant never touches a module's storage directly, only its contract |
 
 ## §T — Tasks
 
@@ -160,6 +189,22 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | T37 | x | Branching — `develop` bookmark (integration) + `just release` promotes to `main`; `just push` fans out to 3 remotes | C17 |
 | T33 | x | Seed loader — `gate/surreal/seed.rs` (hand-rolled TOON parser + idempotent CREATE), `ORBE_SEED=1` / `just seed` | C11 |
 
+### Phase 4: MVP — inventory module + assistant
+
+| id | status | task | cites |
+|----|--------|------|-------|
+| T38 | x | Platform model + module contract documented (`docs/modules.md`) | C18 |
+| T39 | . | Assistant harness — deterministic states, task queue as `br` issues, dry-run, atomic execution, rollback | C19,C20,C11 |
+| T40 | . | Decision model behind a swappable interface — rules first, `d1`-class model as upgrade | C24 |
+| T41 | . | Feedback channels — orb state, progress ring, audio (opt-in), haptic, `aria-live` | C22 |
+| T42 | . | Dirty-data detection + proposals (duplicates, near-duplicates, typos, mixed units, absurd prices) | C23 |
+| T43 | . | Dirty-data benchmark corpus + metrics (precision/recall, false positives, task time) | C23 |
+| T44 | . | Time budget enforcement — < 5 s simple, ≤ 1 h planned, hard cap 30 min with split-and-warn | C21 |
+| T45 | . | Mission-control home — attention list + decision packages + decision memory | C2,C3 |
+| T46 | . | CLI + API over the module contract; minimal TUI | C18 |
+| T47 | . | Competitive analysis (`COMPETITION.md`) + positioning (`MARKETING.md`) | — |
+| T48 | . | Landing page on Cloudflare Pages with the orb hero (`site/`) | C3 |
+
 ## §B — Bugs
 
 | id | date | cause | fix |
@@ -167,8 +212,4 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | B1 | 2026-06-26 | SCHEMAFULL rejects serde `DateTime` ISO string + serde tuple `("table",id)` as `record<table>` on `.content()`/`.merge()` — 3 symptoms (update 500, adjust 500, movement insert fail) | V8 |
 | B2 | 2026-11-09 | Deleting `Cargo.lock` re-resolved `surrealdb 3.2.0-beta.2`'s beta-line transitive deps to `surrealdb-core 3.3.5` → 34 compile errors (`kvs::LockType`, `rpc::DbResultStats` gone). Beta crate version does not pin its core. | V10 (lock committed); fix = restore lock, bump only after green CI |
 | B3 | 2026-11-09 | Oversell (`adjust_stock` below 0) surfaced as 500: V5 was only enforced by the SurrealDB ASSERT, so the failure came back as `RepoError::Backend` | V5 checked in `flow::adjust_stock` before the adapter → 422 + no movement |
-| B5 | 2026-11-09 | `asset!()` in SSR leaks an **absolute filesystem path** into the HTML (`href="/home/.../public/main.css"`) → stylesheet and PWA manifest 404, app unstyled and not installable | root-relative paths (`/main.css`); `asset!()` only for client-bundled assets |
-| B6 | 2026-11-09 | `ServeConfig::new()` found no `index.html` next to the binary → SSR-only template with **no client script**: the WASM never loaded and `use_resource` stayed on "Cargando…" forever | `serve_config()` writes a dev `index.html` (script → `/wasm/<pkg>.js`) when the bundle has none; release bundles keep dx's hashed index |
-| B7 | 2026-11-09 | `Link` inside a `#[layout]` component panics: "must have access to a parent router" (the layout renders outside the router scope) → every route returned 500 | nav uses plain `<a href>`; `Link` only inside route components |
-| B8 | 2026-11-09 | `dx serve` in this workspace builds only the **server** — no client bundle, so the browser got HTML without WASM and static assets 404'd | `scripts/dev.sh` (via `just dev`) builds the web bundle and runs the produced server next to its `public/` |
 | B4 | 2026-11-09 | `DELETE` on a missing product returned 204 — `flow::delete_product` never read the record, so a typo looked like success | `repo.get()` first → `RepoError::NotFound` → 404 |

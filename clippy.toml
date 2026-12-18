@@ -1,0 +1,8 @@
+# Clippy configuration for Orbe.
+# Keep it small: the gate is `cargo clippy --all-targets -- -D warnings`.
+
+msrv = "1.90"
+
+# The domain layer must stay readable: flag anything that needs a diagram.
+cognitive-complexity-threshold = 30
+too-many-arguments-threshold = 8

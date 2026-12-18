@@ -20,7 +20,7 @@ chrono = { version = "0.4", features = ["serde"] }
 # ── DB ────────────────────────────────────────────────────────────────
 # SurrealDB 3.2.0-beta.2 (latest, breaking-API rewrite: Thing→RecordId,
 # sql module removed, tuple syntax gone — experimental per user).
-surrealdb = { version = "=3.2.0-beta.2", default-features = false, features = ["kv-mem"], optional = true }
+surrealdb = { version = "4.0", default-features = false, features = ["kv-mem"], optional = true }
 
 # ── Errors / logging ──────────────────────────────────────────────────
 thiserror = "2"

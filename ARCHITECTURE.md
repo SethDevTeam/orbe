@@ -1,0 +1,84 @@
+# Architecture
+
+One page. If you read one document about the code, read this one.
+Contract: `SPEC.md` (§C constraints, §V invariants). Layout rules: `CONVENTIONS.md`.
+
+## The shape
+
+```
+crates/orbe-api/          # the only crate today (split planned — see PLAN P2)
+├── src/core/             # entities + domain rules. Pure. No I/O, no frameworks.
+├── src/flow/             # use cases. Orchestrate core + ports. No axum/surrealdb/dioxus.
+├── src/gate/
+│   ├── ports.rs          # traits: ProductRepo, MovementLog, Clock
+│   └── surreal/          # the only place that imports `surrealdb::*`
+├── src/wire/             # axum REST handlers (/api/v1/inventory/*)
+└── src/ui/               # Dioxus app + #[server] fns (/api/*)
+```
+
+Dependencies point one way:
+
+```
+core ← flow ← gate/ports ← gate/surreal
+                     ← wire
+                     ← ui (through #[server] fns)
+```
+
+Reverse arrows are forbidden and checked by `scripts/layer-check.sh` (SPEC V1, V7). When the
+crate split lands (PLAN D8), the compiler enforces this instead of a grep.
+
+## Data path
+
+```
+browser → #[server] fn → flow use case → port (trait) → SurrealDB adapter → SurrealDB
+curl    → axum handler → flow use case → port (trait) → SurrealDB adapter → SurrealDB
+```
+
+The REST API and the server functions are two doors into the same use cases — never duplicated
+logic. Money is `i64` minor units end to end (SPEC V9). Writes go through parametric queries so
+SurrealDB computes `time::now()` and record ids itself (SPEC V8).
+
+## Modules (platform model)
+
+Orbe is a platform; inventory is the first module. A module owns its data and exposes a
+**contract**: typed operations (idempotent, with `dry-run`), events, and an audit trail.
+Every module is operable through **UI, API, CLI and TUI** — same operation, four doors.
+The assistant reaches a module only through its contract, never through its storage (SPEC C18, V16).
+See `docs/modules.md` for the contract shape.
+
+## Assistant harness (planned — PLAN P1)
+
+```
+input (text/voice/API)
+  → decision model (typed questions → calibrated probabilities; rules are the floor)
+  → task (a `br` issue: idempotent, auditable, with dependencies)
+  → harness: Working · Checking · Ready · Needs your decision   (state computed, never guessed)
+  → execution: dry-run → receipt (frozen candidate) → atomic apply → rollback on failure
+  → feedback: orb state + progress ring + audio (opt-in) + haptic + aria-live
+```
+
+Guarantees the harness must hold: one writer per resource (leases, SPEC V13), mutations are
+atomic (V12), detected anomalies are proposed and never auto-corrected (V14), and no task
+exceeds 30 minutes — over-budget work is split and the user warned (V15).
+
+## Storage
+
+SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
+`database/schema/Inventory.surql` and is applied at boot by `gate::apply_schema`; seeds are
+`.toon` files in `database/seeds/` loaded with `ORBE_SEED=1`.
+
+## Surfaces
+
+| Surface | Entry | Notes |
+|---|---|---|
+| Web | `dx serve` / `just dev` | SSR + hydration; PWA manifest + `sw.js` |
+| REST | `/api/v1/inventory/*` | for non-Dioxus clients |
+| Server fns | `/api/*` | the only path the UI uses (SPEC V7) |
+| CLI / TUI | planned (PLAN P2) | `--json` for agents; TUI shells out to the CLI |
+| Android | `just android` | APK; needs `ANDROID_HOME` + JDK 17 (see `ANDROID.md`) |
+
+## Toolchain
+
+Rust toolchain pinned in `rust-toolchain.toml`; lints in `clippy.toml`; the local gate is
+`just ci` (see `CONVENTIONS.md` §8). Profiles live in the workspace root `Cargo.toml` so the
+server and WASM builds share one `target/`.

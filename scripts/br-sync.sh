@@ -13,7 +13,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-REPO="jjpb44/Orbe"
+REPO="SethDevTeam/orbe"
 FORGE="github"      # github | gitea (Codeberg, upd.dev — needs a token)
 DRY=0
 MAP=".beads/remote-map.json"

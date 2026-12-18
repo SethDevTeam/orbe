@@ -56,7 +56,7 @@ pub fn Inventory() -> Element {
         section { class: "o-card",
             header { class: "o-card__head",
                 h2 { class: "o-card__title", "Productos" }
-                a { href: "/inventory/new", class: "o-btn o-btn--primary", "+ Nuevo" }
+                Link { to: Route::InventoryNew {}, class: "o-btn o-btn--primary", "+ Nuevo" }
             }
             div { class: "o-card__body",
                 match products.read().as_ref() {

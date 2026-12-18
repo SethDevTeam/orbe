@@ -40,16 +40,11 @@ help:
 
 # ── dev ──────────────────────────────────────────────────────────────────────
 [group('dev')]
-[doc('build the web bundle and serve it (SSR + hydration + assets)')]
+[doc('dx serve fullstack (hot-reload)')]
 dev:
     @just _h '▶' 'dev'
-    bash scripts/dev.sh
-
-[group('dev')]
-[doc('same as dev, but a release bundle (no dev overlay)')]
-dev-release:
-    @just _h '▶' 'dev-release'
-    bash scripts/dev.sh --release
+    @printf '  \033[96mhttp://localhost:8080\033[0m\n  \033[90mjust open · just smoke · Ctrl+C\033[0m\n\n'
+    cd {{_crate}} && dx serve
 
 # ── lifecycle ────────────────────────────────────────────────────────────────
 [group('lifecycle')]
@@ -208,6 +203,13 @@ push:
     @jj bookmark list --all-remotes
 
 [group('ci')]
+[doc('regenerate CHANGELOG.md from conventional commits — run at release time')]
+changelog:
+    @just _h '■' 'changelog'
+    git-cliff --config .cliff.toml --output CHANGELOG.md
+    @printf '  \033[96m→ CHANGELOG.md\033[0m\n'
+
+[group('ci')]
 [doc('mirror local br issues into the remote tracker')]
 issues-sync:
     @just _h '▲' 'issues-sync'
@@ -245,7 +247,8 @@ surreal:
 [doc('boot with database/seeds/inventory.toon loaded (ORBE_SEED=1)')]
 seed:
     @just _h '●' 'seed'
-    ORBE_SEED=1 bash scripts/dev.sh
+    @printf '  \033[96mhttp://localhost:8080\033[0m  \033[90mseeded · idempotent · Ctrl+C to stop\033[0m\n\n'
+    ORBE_SEED=1 cargo run
 
 # ── decks ────────────────────────────────────────────────────────────────────
 [group('decks')]
