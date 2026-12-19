@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Mission-control SPEC §G: platform of modules + orchestrator assistant (C18–C25, V11–V16, T38–T48).
+- `docs/modules.md`: module contract (owns / contract / events / surfaces / leases / time / anomalies).
+- Docs set: `ARCHITECTURE.md`, `WEB.md`, `ANDROID.md`, `SECURITY.md`, `COMPETITION.md`, `MARKETING.md`.
+- `rust-toolchain.toml` (1.97.1), `clippy.toml`, `changelog/unreleased/README.md`.
 - Web MVP shell: topbar navigation, design-system CSS, seed data, PWA manifest + service worker.
 - Local CI gate (`just ci`, `just ci-full`, `just commit`) with a hashed JSON report.
 - `.toon` seed loader (`just seed` / `ORBE_SEED=1`).
@@ -18,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android APK build (`just android`).
 
 ### Changed
+- Stack: SurrealDB 4.0 (4.1.2 lock), Axum 0.8.9, tokio/serde/chrono/tracing bumped; Dioxus 0.7.10 kept.
+- Canonical repo moved to `SethDevTeam/orbe`; 6 old `Orbe-*` repos archived with redirect README.
+- README rewritten (house header + opencode minimalism); roadmap lives in `docs/PLAN.md`, growth in `MARKETING.md` §8.
 - Repository layout: standard paths (`crates/`, `database/`, `config/`, `scripts/`, `docs/`); JuanJo.Decimal Q/W/Z retired.
 - Branching: `develop` is integration, `main` is stable (`just release` promotes).
 - Remotes: `upd` (private) · `codeberg` · `github` mirrors.

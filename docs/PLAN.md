@@ -123,9 +123,10 @@ Pendiente en el árbol: trabajo sin commitear (bootstrap de `index.html`, anchor
 ### P0 — Consolidar (≈1 semana)
 - [x] SPEC §G reescrito: plataforma de módulos + asistente orquestador + mission control (C18–C25, V11–V16, T38–T48).
 - [x] D1: transferir/renombrar a `SethDevTeam/orbe`, archivar `Orbe-*`.
-- [ ] Commitear el trabajo en vuelo; verificar `/inventory` en navegador real.
-- [ ] `CHANGELOG.md` + `just changelog` (ya existe) y `BUSINESS.md` con el PO.
-- [ ] Contrato de módulo documentado (`docs/modules.md`): qué expone un módulo y cómo lo opera el asistente.
+- [x] Commitear el trabajo en vuelo; verificar `/inventory` en navegador real (Playwright: lista, alta `UI-001` persistida en API).
+- [x] `CHANGELOG.md` Unreleased actualizado (`just changelog`).
+- [ ] `BUSINESS.md`: números con el PO (precios, costos, metas) — bloqueado esperando a Andrés.
+- [x] Contrato de módulo documentado (`docs/modules.md`): qué expone un módulo y cómo lo opera el asistente.
 
 ### P1 — MVP: inventario + asistente (el producto)
 - [ ] Módulo de inventario completo y limpio (el contrato de módulo es la base).
