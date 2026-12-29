@@ -20,9 +20,17 @@ ui/     — Dioxus components + `#[server]` fns
 This is the only place a swap (in-memory ↔ SurrealDB) happens.
 
 ## Invariants (carried from SPEC.md)
-- **V1** `wire/` ⊥ `core/` | `flow/`. Wire only imports `gate/ports.rs` + DTOs.
+- **V1** `wire/` imports `flow/` + `core/` DTOs only — ⊥ `gate/surreal` (⊥ `surrealdb::*`).
 - **V7** FE reaches data ONLY via `#[server]` fns (in `ui/`). Those fns delegate
   to `flow/`, which uses `gate/ports.rs`.
+
+> **Note — 2026-12-29.** The module map at the bottom is the original Phase 2 target and is
+> kept for history. The real tree today: `core/{product,category,supplier,movement,mod}.rs`
+> (`DomainError` in `core/mod.rs`), `flow/{inventory,mod}.rs`, `gate/{ports,runtime,mod}.rs` +
+> `gate/surreal/{connect,repo,log,seed,mod}.rs`, `wire/{inventory,mod}.rs` (error mapping in
+> `wire/inventory.rs`, not `wire/error.rs`), `ui/{app,inventory,server_fns,mod}.rs`. There is
+> no separate `gate/memory.rs`; flow tests use a fake port inline. `gate/ports.rs` traits are
+> `ProductRepo`, `MovementLog`, `Clock`.
 
 ## Rationale
 - **Test pyramid**: `core` + `flow` are unit-testable without a DB. `gate`

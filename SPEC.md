@@ -18,7 +18,7 @@ enqueued task → atomic execution → real feedback. States are deterministic
 (Working · Checking · Ready · Needs your decision).
 
 UX: Nequi, Nu, WhatsApp — fast, bold, minimal, tactile; arcane-modern (eigengrau + purple +
-crystal + stardust yellow). See DESIGN.md.
+crystal + stardust yellow). See docs/DESIGN.md.
 Principles: reduce cognitive-load always · transmit the mood explicitly, not as decoration ·
 the orb is the character.
 
@@ -26,7 +26,7 @@ the orb is the character.
 
 | id | constraint |
 |----|------------|
-| C1 | SurrealDB 3.x (Rust SDK kv-mem) — single binary dev, cluster prod. Transitive `surrealdb-core` rides a beta line: `Cargo.lock` is committed and authoritative (see B2) |
+| C1 | SurrealDB 4.x (Rust SDK kv-mem) — single binary dev, cluster prod. Transitive `surrealdb-core` rides a beta line: `Cargo.lock` is committed and authoritative (see B2) |
 | C2 | Rust backend — Axum 0.8, Clean Architecture (Core/Flow/Gate/Wire) |
 | C3 | Dioxus 0.7 + RSX + signals — fullstack over Axum, WASM (web/desktop/mobile) |
 | C4 | Standard paths — `crates/orbe-api/`, `database/{schema,seeds}/`, `config/`, `scripts/`, `docs/{decisions,decks,archive}/`. No numeric-prefixed dirs. Framework names (`src/`, `public/`) never renamed. See CONVENTIONS §1 |
@@ -53,6 +53,7 @@ the orb is the character.
 | C25 | No work collisions — one writer per resource (leases); independent verification proportional to risk |
 
 ### Change log
+- 2026-12-29 — P0.5 consolidation: C1 SurrealDB 4.x; §I `POST /products → 201`; docs moved to `docs/` (root = standard OSS only); `docs/UX.md` added; `docs/DESIGN.md` re-synced with canonical `main.css` + Atkinson Hyperlegible body font; merged `just land` / `just queue`.
 - 2026-11-10 — AGPL-3.0-only + hosted-service model (C15). Beads local-only with br→tracker mirror (C16). Branching `develop`→`main` (C17). Web fix: `asset!()` leaked absolute FS paths into SSR HTML (CSS + PWA manifest were 404) → root-relative paths. Android APK builds (T30).
 - 2026-07-13 — Top-level P/R/A → Q/W/Z (C4, C12, T2, T5, T6 paths updated).
 - 2026-11-09 — Q/W/Z → standard paths (C4, all §T paths). Root Cargo workspace added (C8). Local CI gate `just ci` (C6, C13). Money pinned to `i64` cents (C14) — §I reconciled with code. Remotes split primary/mirror (C5). presenterm narrowed to interactive decks; client PDFs → typst (C12).
@@ -66,7 +67,7 @@ REST (non-Dioxus clients), mounted at `/api/v1/inventory`:
 
 ```
 api: GET    /api/v1/inventory/products             → 200 [{id,sku,name,price_cents,stock,min_stock,category?,supplier?}]
-api: POST   /api/v1/inventory/products             → 200 {id,sku,...}
+api: POST   /api/v1/inventory/products             → 201 {id,sku,...}
 api: GET    /api/v1/inventory/products/{id}        → 200 {id,...}
 api: PUT    /api/v1/inventory/products/{id}        → 200 {id,...}
 api: DELETE /api/v1/inventory/products/{id}        → 204
@@ -152,7 +153,7 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | T9 | x | `Dioxus.toml` — `default_platform = "web"`, hot reload watch | C3,C10 |
 | T10 | x | `src/ui/` — App component, routes, `#[server] fn list_products()` | C3,V7 |
 | T11 | x | Inventory page stub — renders empty list via `use_resource` | C3 |
-| T12 | x | CSS vars from DESIGN.md in `public/main.css` | C7,C11 |
+| T12 | x | CSS vars from docs/DESIGN.md in `public/main.css` | C7,C11 |
 | T13 | x | PWA manifest + icons (192/512 SVG) in `public/` | C3 |
 | T14 | x | `cargo run` boots Axum on :8080; `dx serve` fullstack hot reload verified | C9,C10 |
 | T15 | x | Pushed: `upd` (private primary) + `codeberg` + `github` mirrors — all three track `main` (verified via `git ls-remote`); `just push` fans out | C5 |
@@ -179,7 +180,7 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | T26 | x | `just ci` + `just commit` + `scripts/ci-report.sh` — hash + JSON report, no quota | C6,C13 |
 | T27 | x | justfile rewrite — banner helper, non-interactive, `layer-check` | C9 |
 | T28 | x | PWA service worker — `public/sw.js` (shell cache, API bypass) served at `/sw.js`, registered from `App` | C3 |
-| T29 | x | WASM budget enforced — release 415 KB gzip vs 500 KB, `scripts/wasm-size.sh` in `just ci-full` | C3 |
+| T29 | x | WASM budget enforced — release ~420 KB gzip vs 500 KB budget, `scripts/wasm-size.sh` in `just ci-full` | C3 |
 | T30 | x | Android APK builds — `dx build --platform android` → `app-debug.apk` (35 MB). Needed: `JAVA_HOME`=JDK 17 (Gradle 9 rejects JDK 27 class files) + `platforms;android-34` | C3 |
 | T31 | x | Client PDF → `docs/decks/client/overview.typ` (typst `--input`), presenterm kept for onboarding only | C12 |
 | T32 | x | Flow-layer tests — 7 tests on a fake port: adjust-below-zero → Err + zero movements (V4/V5), 404s | V4,V5 |
@@ -202,7 +203,7 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | T44 | . | Time budget enforcement — < 5 s simple, ≤ 1 h planned, hard cap 30 min with split-and-warn | C21 |
 | T45 | . | Mission-control home — attention list + decision packages + decision memory | C2,C3 |
 | T46 | . | CLI + API over the module contract; minimal TUI | C18 |
-| T47 | . | Competitive analysis (`COMPETITION.md`) + positioning (`MARKETING.md`) | — |
+| T47 | . | Competitive analysis (`docs/business/COMPETITION.md`) + positioning (`docs/business/MARKETING.md`) | — |
 | T48 | . | Landing page on Cloudflare Pages with the orb hero (`site/`) | C3 |
 
 ## §B — Bugs

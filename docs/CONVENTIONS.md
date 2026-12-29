@@ -36,14 +36,21 @@ Orbe/
 │   ├── check-bilingual-parity.sh
 │   └── ci-report.sh
 ├── docs/
+│   ├── PLAN.md · ARCHITECTURE.md · DESIGN.md · UX.md
+│   ├── CONVENTIONS.md · GUIDE.md · modules.md · WEB.md · ANDROID.md
+│   ├── business/{BUSINESS,COMPETITION,MARKETING}.md
+│   ├── legal/COMMERCIAL.md
 │   ├── decisions/                # ADRs — PascalCase
 │   ├── decks/
 │   │   ├── onboarding/{onboarding.en,onboarding.es}.md
 │   │   └── client/{overview.typ,template.md,out/}
-│   ├── archive/                  # superseded plans
-│   └── PLAN.md
-├── SPEC.md · README.md · CONVENTIONS.md · DESIGN.md
+│   └── archive/                  # superseded plans
+├── SPEC.md · README.md · SECURITY.md · CHANGELOG.md · AGENTS.md
+├── LICENSE · NOTICE
 ```
+
+Root holds only standard OSS files (README, SPEC, SECURITY, CHANGELOG, LICENSE, NOTICE,
+AGENTS). Everything else lives under `docs/` — one owner per topic (PLAN §11).
 
 > `docker/`, `migrations/`, `benches/`, `examples/` may appear when the tool chain demands it. Framework names (`src/`, `public/`, `target/`) are never renamed.
 
@@ -56,15 +63,17 @@ crates/orbe-api/
 ├── public/              # static assets served at root
 │   ├── main.css         # design tokens as CSS vars
 │   ├── manifest.json    # PWA manifest
+│   ├── sw.js            # service worker (shell cache, API bypass)
 │   └── icon-{192,512}.svg
 └── src/
     ├── main.rs          # #[cfg(feature="server")] axum boot / else dioxus::launch(App)
     ├── core/            # ENTITIES + value objects + domain rules. Pure. No I/O.
     ├── flow/            # USE CASES. Orchestrate core + gate traits. No axum, no surrealdb types.
     ├── gate/
-    │   ├── ports.rs     # TRAITS: ProductRepo, MovementRepo, CategoryRepo, SupplierRepo
+    │   ├── ports.rs     # TRAITS: ProductRepo, MovementLog, Clock
+    │   ├── runtime.rs   # Runtime — owns the shared SurrealDB handle + concrete adapters
     │   └── surreal/     # adapter — implements ports. Only place that imports `surrealdb::*`.
-    ├── wire/            # axum router. Imports `gate/ports.rs` ONLY.
+    ├── wire/            # axum router + handlers. Imports flow/core DTOs + ports ONLY.
     └── ui/              # Dioxus app: App, pages, components, server_fns (#[server])
 ```
 
@@ -75,8 +84,9 @@ core/  ←  flow/  ←  gate/ports.rs  ←  gate/surreal/
                                   ←  ui/ (via #[server] fns)
 ```
 Reverse arrows are forbidden. Enforced by:
-- `just layer-check` — greps for `use crate::gate::surreal` outside `gate/surreal/` and `main.rs`, and for `crate::core`/`crate::flow` inside `wire/`.
-- review: same grep per PR.
+- `just layer-check` (`scripts/layer-check.sh`) — rejects `crate::gate::surreal` / `surrealdb::`
+  inside `wire/` and `ui/`, and `axum`/`surrealdb`/`dioxus` inside `flow/`.
+- review: same check per PR.
 
 ## 3. Naming
 
@@ -114,27 +124,29 @@ async fn list_products() -> Result<Vec<Product>, ServerFnError> {
 `.json` is banned from `database/seeds/`. Format:
 
 ```toon
-products[3]{sku,name,price_cents,stock_qty}:
-  A001,Coca-Cola 350ml,350000,48
-  A002,Agua Cristal 600ml,250000,120
-  A003,Papas Margarita 30g,180000,30
+products[3]{sku,name,price_cents,stock,min_stock,category_slug}:
+  A001,Coca-Cola 350ml,350000,48,12,bebidas
+  A002,Agua Cristal 600ml,250000,120,24,bebidas
+  A003,Papas Margarita 30g,180000,30,10,snacks
 ```
 
 Hand-rolled loader in `gate/surreal/seed.rs` — 8-line parser, no extra dep. Cargo.toml/Dioxus.toml stay native TOML.
 
 ## 6. Errors
 
-- Domain errors in `core/` → `thiserror` enum, no `String`.
-- Flow errors wrap domain errors + add `NotFound`, `Conflict`, `Validation`.
-- Wire maps `flow::Error` → HTTP status via one `match` in `wire/error.rs`.
-- `#[server]` fns wrap into `ServerFnError` with a stable message string for the FE.
+- Domain errors in `core/` → `thiserror` enum (`DomainError`), no `String`.
+- Flow errors (`FlowError`) wrap domain errors + `RepoError` (`NotFound`, `UniqueViolation`, `Backend`).
+- Wire maps `FlowError` → HTTP status via `ApiError`'s `match` in `wire/inventory.rs`
+  (422 / 404 / 409 / 500).
+- `#[server]` fns wrap into `ServerFnError` with a stable message string (`ui/server_fns.rs`).
 
 ## 7. Tests
 
-- Unit: domain invariants in `core/` (`stock_qty >= 0`, `sku != ""`, sku uniqueness rule encoded as a Set check).
-- Flow: use case happy path + each invariant violation → expected `Err`. **Required before Phase 3 closes.**
+- Unit: domain invariants in `core/` (`stock >= 0`, `sku != ""`, category/supplier rules).
+- Flow: use case happy path + each invariant violation → expected `Err` (fake port in `flow/inventory.rs`).
+- Seed parser: unit tests in `gate/surreal/seed.rs` (pure parsing).
 - Wire: `scripts/smoke.sh` against a live server (REST + server-fn RPC).
-- No test in `gate/surreal/` for MVP — covered by manual E2E + smoke.
+- No DB adapter test in `gate/surreal/` for MVP — covered by manual E2E + smoke.
 
 ## 8. Version control, CI and commits
 
@@ -143,6 +155,9 @@ Hand-rolled loader in `gate/surreal/seed.rs` — 8-line parser, no extra dep. Ca
 - `B<n>` in SPEC §B references the bug → the `fix:` commit message includes `Fixes B<n>`.
 - **`just commit "msg"`** is the only sanctioned commit path: it runs `just ci`, writes `target/ci/report.json`, and refuses to commit on red.
 - No force-push, no skipped hooks.
+- **Doc hygiene:** any change to a path, command, version or config updates the owner doc
+  (PLAN §11 / `AGENTS.md` map) in the **same commit**, and adds a `CHANGELOG.md` Unreleased
+  entry. One owner per topic; other docs link to the owner.
 
 ### Branches
 
@@ -153,6 +168,22 @@ Hand-rolled loader in `gate/surreal/seed.rs` — 8-line parser, no extra dep. Ca
 
 `just push` fans both branches out to every remote. `just release` promotes
 `develop` → `main` and pushes. Never commit straight to `main`.
+
+### Merge queue
+
+Two options, both jj-native (spike 2026-12-29):
+
+- **`just land`** (default fallback): `jj git fetch` → rebase `@-` onto `develop@upd` →
+  `just ci` → `jj bookmark set develop -r @-` → push to upd/codeberg/github. Run with a
+  clean working copy (`@` empty) — the commit to land is `@-`.
+- **`just queue`** (`jjq` 0.2.0, multi-revision queue): `jjq push @- --trunk develop --check
+  "just ci"` then `jjq run`. Verified on jj 0.48 in a scratch repo (merge strategy, item
+  landed, `jjq status` shows Success). **Caveat:** the upstream v0.2.0 x86_64-linux release
+  binary ships a Nix glibc interpreter (`/nix/store/…/ld-linux-x86-64.so.2`) that is absent
+  here — patch it with `patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 jjq` or build
+  from source before using. `jjq init` needs `--trunk develop --check "just ci"` (or
+  `jjq config trunk_bookmark develop` / `check_command`). Optional hide rule:
+  `jj config set --repo revsets.log '~ ::jjq/_/_'`.
 
 ### Remotes
 

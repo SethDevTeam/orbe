@@ -1,6 +1,6 @@
 # Modules — the contract
 
-> SPEC C18, V16. Companion to `ARCHITECTURE.md`. This is the shape every module
+> SPEC C18, V16. Companion to `docs/ARCHITECTURE.md`. This is the shape every module
 > must have before it ships. Inventory is the reference module.
 
 Orbe is a platform. A **module** is a unit of work that owns its data and exposes

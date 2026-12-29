@@ -5,6 +5,13 @@ Orbe needs one store for documents + relations + graph queries (Phase 1: product
 categories, suppliers, stock movements). Single-language stack (Rust) on a single
 monorepo. Colombian SMEs, low ops budget, embedded-friendly dev mode.
 
+> **Superseded (partial) — 2026-12-29.** The store is still SurrealDB and the rationale below
+> still holds *except* where noted. Current facts: **SurrealDB 4.x** (`Cargo.toml` `4.0`,
+> `kv-mem` in dev, `Cargo.lock` authoritative per SPEC V10); **money is `i64` minor units**
+> (`*_cents`), not `decimal` (SPEC C14, V9); schema lives in `database/schema/Inventory.surql`
+> and is applied at boot by `gate::surreal` / `gate::apply_schema`; records are built with
+> `type::record('table', $id)` in parametric queries (SPEC V8). Historical text kept as written.
+
 ## Decision
 **SurrealDB 2.x** as the single data store.
 

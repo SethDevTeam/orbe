@@ -6,13 +6,15 @@
 //
 // Bump CACHE when the shell strategy changes; old caches are dropped on activate.
 
-const CACHE = "orbe-shell-v1";
+const CACHE = "orbe-shell-v2";
 const SHELL = [
   "/",
   "/main.css",
   "/manifest.json",
   "/icon-192.svg",
   "/icon-512.svg",
+  "/fonts/atkinson-hyperlegible-400.woff2",
+  "/fonts/atkinson-hyperlegible-700.woff2",
 ];
 
 self.addEventListener("install", (event) => {
@@ -40,19 +42,17 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // API is always live
 
+  // Network-first for the shell so a deploy is never masked by a stale cache;
+  // the cache is the offline fallback. Updated copies refresh the cache.
   event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req)
-        .then((res) => {
-          // Cache successful same-origin shell assets (wasm, js, css, icons).
-          if (res.ok && (url.pathname.startsWith("/wasm/") || /\\.(css|js|svg|json)$/.test(url.pathname))) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match("/"));
-    })
+    fetch(req)
+      .then((res) => {
+        if (res.ok && (url.pathname.startsWith("/wasm/") || /\\.(css|js|svg|json|woff2)$/.test(url.pathname))) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((hit) => hit || caches.match("/")))
   );
 });

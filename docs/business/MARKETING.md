@@ -1,6 +1,6 @@
 # Orbe — Marketing
 
-> Companion to `BUSINESS.md` and `COMPETITION.md`. How we tell the story, to whom, and with
+> Companion to `docs/business/BUSINESS.md` and `docs/business/COMPETITION.md`. How we tell the story, to whom, and with
 > what. Keep it small: one message, one demo, one weekly ritual.
 
 ## 1. One sentence
@@ -49,7 +49,7 @@ product itself (`site/` reuses the same static demo).
 
 - Anchor against: cost of a mistake in stock, hours spent in Excel, a part-time bookkeeper.
 - Free = self-host. Paid = hosted, with onboarding, backups and support.
-- Numbers: see `[PENDIENTE]` in `BUSINESS.md`.
+- Numbers: see `[PENDIENTE]` in `docs/business/BUSINESS.md`.
 
 ## 6. Weekly ritual (Friday, 10 min to produce)
 
@@ -68,7 +68,7 @@ Sent as PDF + a `share` link. No meeting unless there is an ask.
 - [ ] Landing page with the orb hero + demo, EN/ES.
 - [ ] A real customer using it for a week (even for free) with their data.
 - [ ] A 30-second video of the demo.
-- [ ] Pricing page consistent with `BUSINESS.md`.
+- [ ] Pricing page consistent with `docs/business/BUSINESS.md`.
 - [ ] `CHANGELOG.md` v0.3.0 release notes.
 - [ ] Support channel defined (WhatsApp number / email).
 

@@ -1,7 +1,7 @@
 # Architecture
 
 One page. If you read one document about the code, read this one.
-Contract: `SPEC.md` (§C constraints, §V invariants). Layout rules: `CONVENTIONS.md`.
+Contract: `SPEC.md` (§C constraints, §V invariants). Layout rules: `docs/CONVENTIONS.md`.
 
 ## The shape
 
@@ -25,7 +25,7 @@ core ← flow ← gate/ports ← gate/surreal
 ```
 
 Reverse arrows are forbidden and checked by `scripts/layer-check.sh` (SPEC V1, V7). When the
-crate split lands (PLAN D8), the compiler enforces this instead of a grep.
+crate split lands (PLAN P2), the compiler enforces this instead of a grep.
 
 ## Data path
 
@@ -75,10 +75,10 @@ SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
 | REST | `/api/v1/inventory/*` | for non-Dioxus clients |
 | Server fns | `/api/*` | the only path the UI uses (SPEC V7) |
 | CLI / TUI | planned (PLAN P2) | `--json` for agents; TUI shells out to the CLI |
-| Android | `just android` | APK; needs `ANDROID_HOME` + JDK 17 (see `ANDROID.md`) |
+| Android | `just android` | APK; needs `ANDROID_HOME` + JDK 17 (see `docs/ANDROID.md`) |
 
 ## Toolchain
 
 Rust toolchain pinned in `rust-toolchain.toml`; lints in `clippy.toml`; the local gate is
-`just ci` (see `CONVENTIONS.md` §8). Profiles live in the workspace root `Cargo.toml` so the
+`just ci` (see `docs/CONVENTIONS.md` §8). Profiles live in the workspace root `Cargo.toml` so the
 server and WASM builds share one `target/`.

@@ -10,9 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- P0.5 docs consolidation: single owner per topic (`docs/ARCHITECTURE.md`, `DESIGN.md`,
+  `CONVENTIONS.md`, `GUIDE.md`, `WEB.md`, `ANDROID.md`, `business/{BUSINESS,COMPETITION,MARKETING}.md`;
+  root keeps only standard OSS files).
+- `docs/UX.md` — thin seed (flows, state matrix, TLDR contract, orb personality, decision packages).
+- Self-hosted **Atkinson Hyperlegible** (OFL) for body/long-form text (`public/fonts/`),
+  `--o-font-body` token; headings keep DM Sans.
+- `just land` (native fallback merge queue) and `just queue` (jjq) with the spike result documented.
 - Mission-control SPEC §G: platform of modules + orchestrator assistant (C18–C25, V11–V16, T38–T48).
 - `docs/modules.md`: module contract (owns / contract / events / surfaces / leases / time / anomalies).
-- Docs set: `ARCHITECTURE.md`, `WEB.md`, `ANDROID.md`, `SECURITY.md`, `COMPETITION.md`, `MARKETING.md`.
+- Docs set: `ARCHITECTURE.md`, `WEB.md`, `ANDROID.md`, `SECURITY.md`, `COMPETITION.md`, `docs/business/MARKETING.md`.
 - `rust-toolchain.toml` (1.97.1), `clippy.toml`, `changelog/unreleased/README.md`.
 - Web MVP shell: topbar navigation, design-system CSS, seed data, PWA manifest + service worker.
 - Local CI gate (`just ci`, `just ci-full`, `just commit`) with a hashed JSON report.
@@ -24,12 +31,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Stack: SurrealDB 4.0 (4.1.2 lock), Axum 0.8.9, tokio/serde/chrono/tracing bumped; Dioxus 0.7.10 kept.
 - Canonical repo moved to `SethDevTeam/orbe`; 6 old `Orbe-*` repos archived with redirect README.
-- README rewritten (house header + opencode minimalism); roadmap lives in `docs/PLAN.md`, growth in `MARKETING.md` §8.
+- README rewritten (house header + opencode minimalism); roadmap lives in `docs/PLAN.md`, growth in `docs/business/MARKETING.md` §8.
 - Repository layout: standard paths (`crates/`, `database/`, `config/`, `scripts/`, `docs/`); JuanJo.Decimal Q/W/Z retired.
 - Branching: `develop` is integration, `main` is stable (`just release` promotes).
 - Remotes: `upd` (private) · `codeberg` · `github` mirrors.
 
 ### Fixed
+- P0.5 doc drift: SPEC C1 SurrealDB 4.x, `POST /products → 201`; DESIGN tokens re-synced with
+  `main.css` (canonical) + shipped/planned component split; GUIDE 21 tests, real code map,
+  `InventoryNew` route; CONVENTIONS real ports/error mapping/tree; ADR superseded notes.
+- UI/UX QA (impeccable + unslop-anything): removed gradient text and gradient primary button,
+  replaced the side-stripe error border with a full border, wrapped hover rules in
+  `@media (hover: hover)`; product-row body uses flex+gap (no more glued SKU/name/stock);
+  input placeholder contrast raised to AA (`--o-muted`).
+- Service worker is now network-first for the shell (cache is the offline fallback, `CACHE`
+  v2, fonts pre-cached) — a deploy is no longer masked by a stale cached `main.css`.
+- `just pwa` clears stale `target/dx/orbe-api/release/web` + `dist` before bundling (mixed
+  dev/release assets caused a wasm hydration crash).
 - SSR leaked absolute filesystem paths for CSS and the PWA manifest (both 404 in the browser).
 - Oversell returned 500 instead of 422 (V5 was only enforced by the database assertion).
 - `DELETE` on a missing product returned 204 instead of 404.

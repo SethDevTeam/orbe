@@ -1,6 +1,6 @@
 # Orbe — Competition
 
-> Companion to `BUSINESS.md`. Purpose: know what the giants do better, what they do worse,
+> Companion to `docs/business/BUSINESS.md`. Purpose: know what the giants do better, what they do worse,
 > and where Orbe can be genuinely different.
 > **Prices change constantly.** Every figure below is marked `[verificar]` with the source
 > where known and must be re-checked before quoting to a client.

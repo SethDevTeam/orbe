@@ -74,7 +74,7 @@ flowchart LR
 ### Lee después
 
 `SPEC.md` (132 líneas) — qué construimos y por qué
-`CONVENTIONS.md` (129 líneas) — cómo nombramos y estructuramos
+`docs/CONVENTIONS.md` (129 líneas) — cómo nombramos y estructuramos
 
 <!-- speaker_note: just dev arranca Dioxus en 8080 y conecta SurrealDB en 8000. Si algo falla corre just health y just logs. -->
 

@@ -7,7 +7,7 @@ Covers only patterns used in this project. Open this alongside the code.
 ```sh
 just dev        # dx serve → hot reload on localhost:8080
 just build      # cargo build (check compilation)
-just test       # nextest — 17 tests (domain + flow)
+just test       # nextest — 21 tests (core + flow + seed parser)
 just smoke      # 18 REST+RPC checks (spawns its own server)
 ```
 
@@ -150,10 +150,13 @@ pub async fn create_product(new: NewProduct) -> Result<Product, ServerFnError> {
 ```rust
 #[derive(Routable, Clone, Debug, PartialEq)]
 pub enum Route {
+    #[layout(Shell)]
     #[route("/")]
     Home {},
     #[route("/inventory")]
     Inventory {},
+    #[route("/inventory/new")]
+    InventoryNew {},
 }
 
 // Use:
@@ -187,18 +190,23 @@ crates/orbe-api/src/
 ├── lib.rs           # Re-exports modules
 ├── core/            # Pure domain. No framework deps.
 │   ├── product.rs   #   Product, NewProduct + validation
-│   ├── movement.rs  #   MovementKind, StockMovement
+│   ├── category.rs  #   Category, NewCategory
+│   ├── supplier.rs  #   Supplier, NewSupplier
+│   ├── movement.rs  #   MovementKind, StockMovement, NewMovement
 │   └── mod.rs       #   DomainError enum
 ├── flow/            # Use cases. Business logic.
-│   └── inventory.rs #   create_product, list_products, adjust_stock…
+│   ├── inventory.rs #   create/list/get/update/delete_product, adjust_stock, list_movements
+│   └── mod.rs       #   FlowError
 ├── gate/            # Database adapter (ports pattern)
-│   ├── ports.rs     #   ProductRepo trait, MovementLog trait
-│   └── surreal/     #   SurrealDB implementation
+│   ├── ports.rs     #   ProductRepo, MovementLog, Clock traits
+│   ├── runtime.rs   #   Runtime: owns the SurrealDB handle + adapters
+│   └── surreal/     #   connect.rs · repo.rs · log.rs · seed.rs · mod.rs (schema)
 ├── wire/            # REST API (Axum handlers)
-│   └── inventory.rs #   GET/POST/PUT/DELETE /api/v1/inventory/products
+│   ├── inventory.rs #   GET/POST/PUT/DELETE /api/v1/inventory/products + ApiError
+│   └── mod.rs       #   router()
 └── ui/              # Dioxus app
     ├── app.rs       #   App shell (topbar + router)
-    ├── inventory.rs #   Pages + components
+    ├── inventory.rs #   Pages + components + Route enum
     └── server_fns.rs #  #[server] functions
 ```
 
@@ -228,7 +236,7 @@ Browser → [Dioxus WASM] → #[server] fn → flow → gate → SurrealDB
 ## 6. Quick gotchas
 
 - `#[server]` macros: server compiles route at startup. Adding new = restart
-- `SurrealDB 3.x` uses `type::record('table', $id)` in queries (not `type::thing`)
+- `SurrealDB 4.x` uses `type::record('table', $id)` in queries (not `type::thing`)
 - Prices in `i64` cents (COP). Never `f32`/`f64` — float drift kills money
 - `rsx!` dynamic children: never wrap in closures. Direct `match signal.read()...` in the body
 - `async move { ... }` inside `onsubmit`: the closure captures, inner block awaits

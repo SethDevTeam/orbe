@@ -1,7 +1,8 @@
 # Orbe — Design System
 
 > Dark-first, arcane-modern, calm. One orb, one accent, one attention colour.
-> Source of truth for tokens: `crates/orbe-api/public/main.css`. Keep the two in sync.
+> **Canonical tokens: `crates/orbe-api/public/main.css`.** This file describes them; when
+> they disagree, the CSS wins and this file is updated in the same commit.
 
 ## 1. Philosophy
 
@@ -20,29 +21,39 @@ never in the way), **Sparky** from MTG Arena (a companion that reacts to what yo
 
 ## 2. Palette
 
-Base is **eigengrau** (`#16161D`) — the colour the eye sees in darkness. Purple is the only
-brand hue; yellow ("stardust") is reserved for *attention* and nothing else.
+Base is near-black (`#0A0A0A`). Purple is the only brand hue; yellow ("stardust") is
+reserved for *attention* and nothing else.
+
+Shipped tokens (canonical: `crates/orbe-api/public/main.css`):
 
 | Token | Value | Use |
 |---|---|---|
-| `--o-bg` | `#16161D` | page background (eigengrau) |
-| `--o-surface` | `#1C1C26` | cards, panels |
-| `--o-surface-2` | `#24242F` | raised surfaces, borders |
+| `--o-black` | `#0A0A0A` | page background |
+| `--o-surface` | `#161616` | cards, panels |
+| `--o-surface-2` | `#1E1E1E` | borders, raised surfaces |
+| `--o-surface-alt` | `#1E1E1E` | inputs (alias of surface-2) |
+| `--o-purple` | `#6B21A8` | primary actions, links |
+| `--o-purple-light` | `#9333EA` | highlights, gradients, focus |
+| `--o-purple-50` | `rgba(107,33,168,0.5)` | focus ring halo |
+| `--o-teal` | `#2DD4BF` | accents, gradients |
+| `--o-success` | `#22C55E` | success |
+| `--o-danger` | `#EF4444` | errors, destructive |
+| `--o-text` | `#F5F5F5` | body text |
+| `--o-muted` | `#A3A3A3` | secondary text, labels |
+
+Planned tokens (P1 — the orb and attention surfaces; **not in `main.css` yet**):
+
+| Token | Value | Use |
+|---|---|---|
 | `--o-glass` | `rgba(255,255,255,0.06)` | crystal fill |
 | `--o-glass-strong` | `rgba(255,255,255,0.12)` | crystal rim, hover |
-| `--o-purple` | `#7C3AED` | primary actions, links, focus |
-| `--o-purple-light` | `#A855F7` | highlights, orb core |
 | `--o-purple-deep` | `#4C1D95` | orb depth, gradients |
 | `--o-stardust` | `#FDE68A` | **attention only** — needs you, pending decision |
 | `--o-stardust-strong` | `#FACC15` | attention pulses, badges |
-| `--o-teal` | `#2DD4BF` | success, completed |
-| `--o-danger` | `#F87171` | errors, destructive |
-| `--o-text` | `#E8E8F0` | body text |
-| `--o-muted` | `#9A9AB0` | secondary text, labels |
 
 **Rule:** yellow never decorates. If something is yellow, it needs a decision.
 
-## 3. Crystal material
+## 3. Crystal material (planned — P1)
 
 The orb and the glass panels share one material: **transparent crystal**.
 
@@ -58,7 +69,7 @@ The orb and the glass panels share one material: **transparent crystal**.
 Glass on glass muddies; use `--o-surface` for dense text blocks and reserve glass for the orb,
 panels and overlays.
 
-## 4. The orb 🔮
+## 4. The orb 🔮 (planned — P1)
 
 The orb is a character with a state machine. It is never decorative.
 
@@ -82,7 +93,11 @@ Its size encodes urgency only through the halo, never through scale alone.
 
 ## 5. Typography
 
-- **Display / body:** DM Sans (geometric, modern).
+- **Display:** DM Sans (geometric, modern) — headings, brand, buttons.
+- **Body / long use:** **Atkinson Hyperlegible** (Braille Institute, OFL) — body copy, labels,
+  forms, any text read for long stretches; self-hosted in `public/fonts/` (400/700, latin +
+  latin-ext, `font-display: swap`). High letter/character distinction at small sizes; fallback
+  `system-ui, sans-serif`.
 - **Data:** JetBrains Mono with `tabular-nums` for stock, prices, quantities, SKUs, durations.
 - Scale: fluid; bold weights for hierarchy; no more than three sizes per screen.
 
@@ -96,21 +111,30 @@ Its size encodes urgency only through the halo, never through scale alone.
 
 Plain CSS classes, no utility soup (C10).
 
+**Shipped** (defined in `main.css`; inventory MVP):
+
 | Token | Role |
 |---|---|
-| `o-shell` | page frame |
+| `o-shell` / `o-main` | page frame |
 | `o-topbar` / `o-topbar__title` / `o-nav` / `o-nav__link` | app bar + navigation |
+| `o-card` / `o-card--row` / `o-card__head` / `o-card__title` / `o-card__body` / `o-card__meta` | surfaces |
+| `o-list` | list reset |
+| `o-form` / `o-form--inline` | forms |
+| `o-btn` / `o-btn--primary` | actions (min 44 px touch target) |
+| `o-error` | inline, contextual error |
+
+**Planned** (P1 — do not assume these classes exist yet):
+
+| Token | Role |
+|---|---|
 | `o-orb` | the crystal ball (state classes: `is-idle`, `is-listening`, `is-thinking`, `is-working`, `is-needs-you`, `is-done`, `is-error`) |
 | `o-attention` / `o-attention__item` | the "needs you" list |
 | `o-decision` | a decision package: question, impact, evidence, recommendation, risk, actions |
-| `o-card` / `o-card--row` / `o-card__head` / `o-card__title` / `o-card__body` / `o-card__meta` | surfaces |
 | `o-module` | frame for a module's screens (inventory today) |
-| `o-form` / `o-form--inline` | forms |
-| `o-btn` / `o-btn--primary` / `o-btn--ghost` | actions (min 44 px touch target) |
+| `o-btn--ghost` | secondary action |
 | `o-badge` / `o-badge--ok` / `o-badge--low` / `o-badge--stardust` | status pills |
 | `o-progress` | task progress (steps, not spinners) |
 | `o-toast` | transient confirmation, auto-dismiss |
-| `o-error` | inline, contextual, with a retry action |
 
 ## 8. Feedback channels
 
@@ -155,31 +179,34 @@ All tokens ship as CSS variables in `crates/orbe-api/public/main.css` (§2 lists
 Components consume variables only — no raw hex in components.
 
 ```css
+/* canonical — copy of :root in crates/orbe-api/public/main.css */
 :root {
-  --o-bg: #16161D;            /* eigengrau */
-  --o-surface: #1C1C26;
-  --o-surface-2: #24242F;
-  --o-glass: rgba(255,255,255,.06);
-  --o-glass-strong: rgba(255,255,255,.12);
-  --o-purple: #7C3AED;
-  --o-purple-light: #A855F7;
-  --o-purple-deep: #4C1D95;
-  --o-stardust: #FDE68A;      /* attention only */
-  --o-stardust-strong: #FACC15;
+  --o-purple: #6B21A8;
+  --o-purple-light: #9333EA;
+  --o-purple-50: rgba(107, 33, 168, 0.5);
+  --o-black: #0A0A0A;
   --o-teal: #2DD4BF;
-  --o-danger: #F87171;
-  --o-text: #E8E8F0;
-  --o-muted: #9A9AB0;
+  --o-surface: #161616;
+  --o-surface-2: #1E1E1E;
+  --o-surface-alt: #1E1E1E;
+  --o-text: #F5F5F5;
+  --o-muted: #A3A3A3;
+  --o-danger: #EF4444;
+  --o-success: #22C55E;
 
   --o-radius: 12px;  --o-radius-sm: 8px;
-  --o-shadow: 0 8px 24px rgba(0,0,0,.45);
+  --o-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   --o-space: 16px;   --o-space-sm: 8px;  --o-space-lg: 24px;
   --o-dur-fast: 150ms; --o-dur: 250ms; --o-dur-slow: 400ms;
-  --o-ease: cubic-bezier(.4,0,.2,1);
-  --o-font-display: "DM Sans", system-ui, sans-serif;
-  --o-font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --o-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --o-font-display: "DM Sans", system-ui, -apple-system, sans-serif;
+  --o-font-body: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
+  --o-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 ```
+
+Atkinson Hyperlegible ships self-hosted (`public/fonts/*.woff2`, `OFL.txt`); body and form
+controls use `--o-font-body`, headings keep `--o-font-display`, numbers use `--o-font-mono`.
 
 ## 13. Landing hero — the orb guides the page
 

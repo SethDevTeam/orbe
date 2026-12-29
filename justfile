@@ -111,6 +111,8 @@ wasm-size:
 [doc('bundle release web app + PWA assets (manifest, icons, sw.js from public/)')]
 pwa:
     @just _h '▲' 'pwa'
+    @# stale output from an earlier dev/release bundle breaks wasm hydration — start clean
+    @rm -rf target/dx/orbe-api/release/web {{_crate}}/dist
     cd {{_crate}} && dx bundle --platform web --release
 
 [group('ship')]
@@ -229,6 +231,25 @@ release:
 [doc('run gate then commit — args: MESSAGE')]
 commit message:
     @bash scripts/commit.sh "{{message}}"
+
+[group('ci')]
+[doc('land commit @- on develop: fetch → rebase → ci → push all remotes (clean @)')]
+land:
+    @just _h '▲' 'land'
+    jj git fetch
+    jj rebase -b @- -d develop@upd
+    just ci
+    jj bookmark set develop -r @-
+    @for remote in upd codeberg github; do jj git push --remote $remote --bookmark develop || exit 1; done
+    jj log --no-graph -n 2
+
+[group('ci')]
+[doc('queue current change with jjq (multi-revision merge queue; needs jjq 0.2.0)')]
+queue:
+    @just _h '▲' 'queue'
+    jjq push @- --trunk develop --check "just ci"
+    jjq run
+    jjq status
 
 # ── db ───────────────────────────────────────────────────────────────────────
 [group('db')]

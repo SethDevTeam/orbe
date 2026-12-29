@@ -1,0 +1,126 @@
+# Orbe — UX
+
+> Flows, states, interaction and copy. **Thin seed** created in P0.5; filled in P1.
+> Visual tokens/material/motion/feedback live in `docs/DESIGN.md` (CSS canonical:
+> `crates/orbe-api/public/main.css`). Normative product contract: `SPEC.md`.
+
+## 1. Principles
+
+- **TLDR first.** Every answer starts with one line (result + next action); detail expands.
+- **Attention is the scarce resource.** Show what needs the user; everything else is one step away.
+- **Confirm before mutating; undo after.** No silent writes; no auto-corrections.
+- **Deterministic states.** The harness computes task state — never a model (SPEC C20).
+- **Fast, tactile, calm.** Nequi/Nu/WhatsApp speed; no spinners without real progress.
+
+## 2. Language and tone
+
+- UI copy: **Spanish** (Colombian, informal "tú", no anglicisms where a natural word exists).
+  Code, identifiers, API and CLI flags stay English.
+- Short verbs, sentence case, no exclamation marks. Errors say what happened and what to do
+  next (`No se pudo guardar. Reintenta.`).
+- Numbers/quantities/prices/SKUs render in `--o-font-mono` with `tabular-nums` (DESIGN §5).
+- English UI is a later locale; the structural parity rule applies when it lands.
+
+## 3. Information architecture
+
+| Route | Screen | State |
+|---|---|---|
+| `/` | Home (mission control) | shell today (`Bienvenido a Orbe.`); mission control planned P1 |
+| `/inventory` | Product list + inline stock adjust | **shipped** |
+| `/inventory/new` | New product form | **shipped** |
+| `/inventory/{id}` | Product detail / movements | planned P1 |
+
+Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720 px.
+
+## 4. Flows (inventory)
+
+### Create product — `/inventory/new`
+1. User fills `sku, name, price_cents, stock, min_stock` and submits.
+2. Pending state stays on the form; the button is disabled while in flight.
+3. Success → product appears on `/inventory`. Failure → inline `.o-error` with the reason
+   (422 validation, 409 duplicate SKU).
+
+### Adjust stock — inline in each product row
+1. `kind (in/out/adjust) · qty · reason` → `Aplicar`.
+2. Guard: negative result is rejected before touching the DB (V5) → inline error, no movement.
+3. Success → stock value refreshes and a movement is recorded (V4).
+
+### Delete product
+- Planned in UI; REST `DELETE` exists (404 when missing, B4). Destructive actions need
+  explicit confirmation (SPEC C19) + undo in the assistant flow.
+
+### Search
+- Planned P1: fuzzy filter over SKU/name; instant, keyboard-first.
+
+## 5. State matrix (every screen)
+
+| State | Presentation |
+|---|---|
+| Empty | one sentence + primary action (`Sin productos.` + `+ Nuevo`) |
+| Loading | short label (`Cargando…`); never an endless spinner — progress must be real |
+| Error | `.o-error` inline, contextual, with retry; REST status mirrored (404/409/422) |
+| Success | content updates in place; transient confirmation via toast (planned) |
+| Offline | PWA shell renders; API calls fail with an offline message + retry; `/api/*` is never cached |
+
+## 6. Accessibility and input
+
+- WCAG 2.1 AA; contrast ≥ 4.5:1; touch targets ≥ 44 px (DESIGN §11).
+- Visible focus rings (`:focus-visible`, 2 px `--o-purple-light`, offset 2).
+- Full keyboard operation: every action reachable by Tab/Enter; focus order follows reading order.
+- State never conveyed by colour alone: text label + colour (+ haptic/aria-live in P1).
+- `prefers-reduced-motion` disables transitions/animations.
+- `aria-live="polite"` announces task state changes (P1).
+
+## 7. PWA / offline
+
+- Service worker caches the shell; `/api/*` bypasses cache — a CRM never shows stale stock.
+- Manifest + icons shipped (`public/manifest.json`, `icon-{192,512}.svg`).
+- Install prompt is not forced; the app works in the browser.
+
+## 8. TLDR response contract (P1)
+
+Order is fixed:
+1. **TLDR** — 1 line: result + next action.
+2. **Steps / evidence** — what was done or checked, expandable.
+3. **Visual level** — orb state / highlight of the suggested control (Guide mode).
+
+Confirmation before writes; undo + audit after. Cost and latency per task are visible.
+
+## 9. Orb personality (P1)
+
+- The orb is the character (DESIGN §4): resting mood calm, never hostile.
+- Vocabulary (from `visi`, D17): feelings `calm · warm · curious · unsure · delighted ·
+  startled · angry · deflated · docile · disdainful · neutral`; activities `idle · listening ·
+  thinking · speaking · working`; gaze toward the suggested control; motion `hold/over/settle`.
+- **Guide mode** highlights the suggested control; it never blocks or clicks.
+- **Context indicator:** when the orb reads app state (route, visible entities, selection,
+  form, recent events, DOM/a11y), a visible indicator + privacy line says what it read;
+  visual capture is opt-in (SPEC D14).
+
+## 10. Decision packages (P1)
+
+A decision package answers: question, impact, evidence for each option, recommendation,
+risk, actions. Approve / reject / defer; the choice is stored in decision memory.
+
+## 11. Task states (P1)
+
+`Trabajando · Verificando · Listo · Necesita tu decisión` — computed by the harness from
+task events, announced via `aria-live`, shown by orb state + step list.
+
+## 12. Dirty-data confirmation + undo (P1)
+
+Detected anomalies (duplicate, near-duplicate, typo, mixed unit, absurd price) are
+**proposals**: side-by-side current vs proposed, provenance per fact, confirm/ignore; never
+auto-corrected (SPEC C23, V14). Every applied change has an undo handle.
+
+## 13. Onboarding and TUI
+
+- Onboarding: terminal deck (`docs/decks/onboarding/onboarding.{en,es}.md`) for devs; in-app
+  first-run explains the three questions and the orb in ≤ 3 lines.
+- TUI (P2): keyboard-first, fuzzy filter, preview, batch actions, command palette; same
+  contract as UI/API/CLI.
+
+## 14. Lessons borrowed from Clatri (D18/D19)
+
+TLDR answers, confirm before registering, provenance, transparent costs (no surprise credits),
+Android parity and performance tested on a real device, visible human support.

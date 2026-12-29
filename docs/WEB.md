@@ -21,7 +21,9 @@ The dev loop that serves a matching client bundle is `dx serve`.
   HTML — use root-relative paths in RSX (this was a real bug: CSS and the manifest 404'd).
 - `document::Title` sets the page title; the dev `index.html` is written by the server when the
   CLI's bundle has none next to the binary.
-- The service worker caches the shell and **never** caches `/api/*` — a CRM must not show stale stock.
+- The service worker (`public/sw.js`) is **network-first** for the shell with the cache as
+  offline fallback (deploys are never masked by a stale cache) and **never** caches `/api/*`
+  — a CRM must not show stale stock. Bump `CACHE` when the pre-cached shell list changes.
 
 ## Budgets
 
@@ -33,4 +35,4 @@ The dev loop that serves a matching client bundle is `dx serve`.
 ## Accessibility
 
 WCAG 2.1 AA, 44 px touch targets, visible focus rings, `prefers-reduced-motion` respected,
-state never conveyed by colour alone. See `DESIGN.md` §11.
+state never conveyed by colour alone. See `docs/DESIGN.md` §11.

@@ -1,34 +1,40 @@
-# CodeGraph
+# Orbe — agent brief
 
-This project has a CodeGraph MCP server configured. CodeGraph is a tree-sitter
-knowledge graph of every symbol, edge, and file in the workspace. Reads are
-sub-millisecond and return structural information grep cannot.
+Rust monorepo: Axum 0.8 + Dioxus 0.7 fullstack + SurrealDB 4.x (`kv-mem`), single crate
+`crates/orbe-api/`. Phase 1 = inventory module; assistant/platform roadmap in `docs/PLAN.md`.
 
-## When to prefer codegraph
+## Contract (read `SPEC.md` for the normative text)
+- Layers: `core ← flow ← gate/ports ← gate/surreal`; `wire/` and `ui/` (`#[server]` fns) call
+  `flow/` only. **V1/V7** are enforced by `just layer-check` (`scripts/layer-check.sh`).
+- Money is `i64` minor units (`*_cents`), never float (C14/V9). `Cargo.lock` is authoritative
+  (V10) — never delete or regenerate it casually.
+- Schema: `database/schema/Inventory.surql` (applied at boot). Seeds: `database/seeds/*.toon`
+  (C11). Writes use parametric queries with `type::record()` + server-side `time::now()` (V8).
+- `.beads/` is local-only, never committed (C16).
 
-Use codegraph for **structural** questions — what calls what, what would
-break, where is X defined, what is X's signature. Use native grep/read only
-for literal text queries.
+## Commands
+- `just ci` — the only gate (fmt, clippy, layer, tests, build, deck parity; `--full` adds smoke
+  + wasm + size). Local, no hosted CI (C13).
+- `just commit "msg"` — runs the gate, describes the change, advances `develop`.
+  `main` only moves via `just release`. Push is a user decision (`just push`).
+- `just dev` · `just test` · `just smoke` · `just layer-check` · `just seed` · `just help`.
+- `jj` (jujutsu) is the VCS; `develop` is integration, `main` stable.
 
-| Question | Tool |
+## Docs map — one owner per topic
+| Topic | File |
 |---|---|
-| "Where is X defined?" | `codegraph_search` |
-| "What calls Y?" | `codegraph_callers` |
-| "What does Y call?" | `codegraph_callees` |
-| "What would break if I changed Z?" | `codegraph_impact` |
-| "Show me Y's signature / source" | `codegraph_node` |
-| "Give me focused context for a task" | `codegraph_context` |
-| "What files exist under path/" | `codegraph_files` |
-| "Is the index healthy?" | `codegraph_status` |
+| Normative contract (C/V/T/B) | `SPEC.md` |
+| Phases, decisions, risks | `docs/PLAN.md` |
+| Layers, data path, harness | `docs/ARCHITECTURE.md` |
+| Visual system + orb | `docs/DESIGN.md` (`crates/orbe-api/public/main.css` is canonical for tokens) |
+| Flows, states, interaction | `docs/UX.md` |
+| Layout, ports, VCS, hygiene | `docs/CONVENTIONS.md` |
+| Tutorial Rust + Dioxus | `docs/GUIDE.md` |
+| Module contract | `docs/modules.md` |
+| Platform notes | `docs/WEB.md`, `docs/ANDROID.md` |
+| Business, competition, marketing | `docs/business/{BUSINESS,COMPETITION,MARKETING}.md` |
+| License / commercial model | `docs/legal/COMMERCIAL.md`, `LICENSE`, `NOTICE` |
+| ADRs | `docs/decisions/*.md` |
 
-## Rules of thumb
-
-- **Trust codegraph results.** They come from a full AST parse. Do NOT
-  re-verify with grep.
-- **Don't grep first** when looking up a symbol by name.
-- **`codegraph_context` is one call** — don't chain search + node yourself.
-
-## If `.codegraph/` doesn't exist
-
-The MCP server returns "not initialized." Run `codegraph init -i` to build
-the index.
+Hygiene: any change to a path, command or version updates its owner doc in the same commit and
+adds a `CHANGELOG.md` Unreleased entry. Never implement `docs/PLAN.md` phases without user approval.
