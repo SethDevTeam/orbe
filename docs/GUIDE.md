@@ -7,7 +7,7 @@ Covers only patterns used in this project. Open this alongside the code.
 ```sh
 just dev        # dx serve → hot reload on localhost:8080
 just build      # cargo build (check compilation)
-just test       # nextest — 21 tests (core + flow + seed parser)
+just test       # nextest — 33 tests (core + flow + seed parser + qty stepper)
 just smoke      # 18 REST+RPC checks (spawns its own server)
 ```
 

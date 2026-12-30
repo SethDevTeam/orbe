@@ -61,7 +61,7 @@ opcional para contribuir. Comprueba tu entorno con `just doctor` — todos los c
 ```bash
 just dev        # app web con recarga en caliente → http://localhost:8080
 just seed       # servidor con los datos de ejemplo (6 productos, 4 categorías)
-just test       # 21 tests (core + flow + parser de seeds) en verde
+just test       # 33 tests (core + flow + parser de seeds + stepper) en verde
 just smoke      # 18 checks REST + RPC contra un servidor propio
 just ci         # gate local: fmt · clippy · capas · tests · build · paridad (reporte en target/ci/report.json)
 just            # atajos; `just help` para todos

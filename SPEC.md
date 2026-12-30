@@ -54,6 +54,7 @@ the orb is the character.
 
 ### Change log
 - 2026-12-29 — P0.5 consolidation: C1 SurrealDB 4.x; §I `POST /products → 201`; docs moved to `docs/` (root = standard OSS only); `docs/UX.md` added; `docs/DESIGN.md` re-synced with canonical `main.css` + Atkinson Hyperlegible body font; merged `just land` / `just queue`.
+- 2026-12-30 — T49 qty stepper (split half-field, bounded, zero-cross flip + shake, hold > 500 ms keypad) + clear scroll affordance; `ui/qty.rs` pure tests; added wasm-only `gloo-timers` for the hold timer.
 - 2026-11-10 — AGPL-3.0-only + hosted-service model (C15). Beads local-only with br→tracker mirror (C16). Branching `develop`→`main` (C17). Web fix: `asset!()` leaked absolute FS paths into SSR HTML (CSS + PWA manifest were 404) → root-relative paths. Android APK builds (T30).
 - 2026-07-13 — Top-level P/R/A → Q/W/Z (C4, C12, T2, T5, T6 paths updated).
 - 2026-11-09 — Q/W/Z → standard paths (C4, all §T paths). Root Cargo workspace added (C8). Local CI gate `just ci` (C6, C13). Money pinned to `i64` cents (C14) — §I reconciled with code. Remotes split primary/mirror (C5). presenterm narrowed to interactive decks; client PDFs → typst (C12).
@@ -205,6 +206,7 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | T46 | . | CLI + API over the module contract; minimal TUI | C18 |
 | T47 | . | Competitive analysis (`docs/business/COMPETITION.md`) + positioning (`docs/business/MARKETING.md`) | — |
 | T48 | . | Landing page on Cloudflare Pages with the orb hero (`site/`) | C3 |
+| T49 | x | Qty stepper — split half-fields (left −, right +), bounded `1..=999_999`, zero-cross flips In↔Out + kind shake, hold > 500 ms opens keypad (`0-9`/`000`/`⌫`); pure `ui/qty.rs` | C3,V5 |
 
 ## §B — Bugs
 

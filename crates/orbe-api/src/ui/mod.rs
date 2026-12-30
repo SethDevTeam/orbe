@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod inventory;
+pub mod qty;
 pub mod server_fns;
 
 pub use app::App;

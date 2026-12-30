@@ -42,8 +42,17 @@ Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720
 
 ### Adjust stock — inline in each product row
 1. `kind (in/out/adjust) · qty · reason` → `Aplicar`.
-2. Guard: negative result is rejected before touching the DB (V5) → inline error, no movement.
-3. Success → stock value refreshes and a movement is recorded (V4).
+2. **Qty stepper** (the field is split in half):
+   - Tap/click the **left half** → subtract 1; **right half** → add 1.
+   - The field is bounded: magnitude `1..=999_999`, never `0`, never a raw negative input.
+   - Crossing zero flips `In` ↔ `Out` (and vice-versa) and **shakes the kind control**
+     (`o-kind.is-shaking`, 350 ms) so the flip is felt, not just seen; `Adjust` keeps its
+     signed value and never flips.
+   - **Hold > 500 ms** on either half opens the custom numeric keypad (`0-9`, `000`, `⌫`,
+     Cancelar/Aplicar) seeded with the current magnitude; apply keeps the current kind/sign.
+   - Kind radios (`In/Out/Adjust`) stay available for direct selection.
+3. Guard: negative result is rejected before touching the DB (V5) → inline error, no movement.
+4. Success → stock value refreshes and a movement is recorded (V4).
 
 ### Delete product
 - Planned in UI; REST `DELETE` exists (404 when missing, B4). Destructive actions need
@@ -67,6 +76,8 @@ Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720
 - WCAG 2.1 AA; contrast ≥ 4.5:1; touch targets ≥ 44 px (DESIGN §11).
 - Visible focus rings (`:focus-visible`, 2 px `--o-purple-light`, offset 2).
 - Full keyboard operation: every action reachable by Tab/Enter; focus order follows reading order.
+- Stepper halves are real `<button>`s (`aria-label` Restar/Sumar), value is `aria-live="polite"`;
+  the keypad is a `role="dialog" aria-modal="true"` with a labelled display.
 - State never conveyed by colour alone: text label + colour (+ haptic/aria-live in P1).
 - `prefers-reduced-motion` disables transitions/animations.
 - `aria-live="polite"` announces task state changes (P1).

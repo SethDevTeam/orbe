@@ -28,6 +28,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
 async-trait = "0.1"
 
+# WASM-only timer for the stepper hold gesture (500 ms).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-timers = { version = "0.3", features = ["futures"] }
+
 [features]
 default = ["server"]
 server = ["dioxus/server", "dep:axum", "dep:tokio", "dep:dioxus-cli-config", "dep:tracing-subscriber", "dep:surrealdb"]

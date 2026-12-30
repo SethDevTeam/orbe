@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Qty stepper on the inventory rows: the field is split in half (left subtracts, right adds),
+  bounded `1..=999_999` with no zero/negative entry; crossing zero flips `In`↔`Out`
+  (`Adjust` keeps its sign) and shakes the kind control; holding > 500 ms opens a custom
+  numeric keypad (`0-9`, `000`, `⌫`). Pure logic in `crates/orbe-api/src/ui/qty.rs` (12 tests).
+- Clear scrolling affordance on the product list (hint + styled scrollbar).
 - P0.5 docs consolidation: single owner per topic (`docs/ARCHITECTURE.md`, `DESIGN.md`,
   `CONVENTIONS.md`, `GUIDE.md`, `WEB.md`, `ANDROID.md`, `business/{BUSINESS,COMPETITION,MARKETING}.md`;
   root keeps only standard OSS files).
