@@ -1,9 +1,10 @@
 //! Pure quantity-control state for the stock stepper (no Dioxus, no I/O).
 //!
-//! The control edits a **signed** delta in `MIN_MAGNITUDE..=MAX_MAGNITUDE`:
-//! right half adds, left half subtracts, crossing zero flips `In` ↔ `Out`
-//! (never storing a sign that contradicts the kind). `Adjust` keeps the sign.
-//! The keypad popup edits the magnitude through the `Keypad` buffer.
+//! The control has three zones: minus button, value button (opens the keypad),
+//! plus button. It edits a **signed** delta in `MIN_MAGNITUDE..=MAX_MAGNITUDE`;
+//! crossing zero flips `In` ↔ `Out` (never storing a sign that contradicts the
+//! kind). `Adjust` keeps the sign. The keypad edits the magnitude through the
+//! `Keypad` buffer.
 
 use crate::core::MovementKind;
 

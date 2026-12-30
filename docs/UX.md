@@ -18,19 +18,36 @@
   Code, identifiers, API and CLI flags stay English.
 - Short verbs, sentence case, no exclamation marks. Errors say what happened and what to do
   next (`No se pudo guardar. Reintenta.`).
-- Numbers/quantities/prices/SKUs render in `--o-font-mono` with `tabular-nums` (DESIGN §5).
+- Numbers/quantities/prices/SKUs render in `--o-font-data` (Iosvmata) with `tabular-nums`;
+  lists, tables, descriptions and meta use `--o-font-condensed` (Pragmasevka); short relevant
+  data and user input keep hyperlegible `--o-font-body` (Atkinson) (DESIGN §5).
 - English UI is a later locale; the structural parity rule applies when it lands.
 
 ## 3. Information architecture
 
 | Route | Screen | State |
 |---|---|---|
-| `/` | Home (mission control) | shell today (`Bienvenido a Orbe.`); mission control planned P1 |
-| `/inventory` | Product list + search + low-stock alerts + inline stock adjust | **shipped** |
+| `/` | Home (mission control): attention, decision packages, decision memory, orb + TLDR | **shipped** |
+| `/inventory` | Product list + search + low-stock alerts + orb/TLDR + inline stock adjust (harness receipt + Deshacer) | **shipped** |
 | `/inventory/new` | New product form (with category/supplier selects) | **shipped** |
 | `/inventory/{id}` | Product detail / movements | **shipped** |
+| `/login` | Minimal test auth (`ORBE_PASSWORD`, default `123`) | **shipped** |
 
-Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720 px.
+Nav: `Inicio · Inventario · Nuevo · Entrar` (topbar links). Mobile-first, fluid shell up to
+960 px (1040 px ≥ 1100 px); the topbar stays fixed and `.o-main` is the scroll region.
+
+### Auth (test-grade, P1)
+- Every `/api/*` call except `/api/v1/auth/*` needs a session cookie (`orbe_session`, HttpOnly,
+  SameSite=Lax, in-memory) or the `x-orbe-password` header (CLI/smoke).
+- `/login` posts the password to `/api/v1/auth/login` and redirects to `/`; wrong password shows
+  `Contraseña incorrecta`. `POST /api/v1/auth/logout` revokes the session. `ORBE_PASSWORD`
+  overrides the default `123`; sessions die on restart. Not a production auth system.
+
+### Responsive / scroll signals
+- Shell fills `100dvh`: topbar fixed, `.o-main` scrolls with a fixed pill
+  `↕ Hay más contenido — desliza` whenever hidden content exists below and a bottom fade on
+  scrollable lists. ≤ 640 px uses a single scroll surface and full-width stock forms.
+- No component may be clipped silently: if it can hide, it signals it.
 
 ## 4. Flows (inventory)
 
@@ -50,14 +67,15 @@ Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720
 
 ### Adjust stock — inline in each product row
 1. `kind (in/out/adjust) · qty · reason` → `Aplicar`.
-2. **Qty stepper** (the field is split in half):
-   - Tap/click the **left half** → subtract 1; **right half** → add 1.
+2. **Qty stepper** has **three distinct zones** (`−` | value | `+`):
+   - Tap/click **`−`** → subtract 1; **`+`** → add 1.
+   - Tap/click the **value itself** → opens the compact numeric keypad (`0-9`, `000`, `⌫`,
+     Cancelar/Aplicar, ~244 px wide, 38 px keys) seeded with the current magnitude; apply keeps
+     the current kind/sign. **No hold gesture** (the old 500 ms hold is gone).
    - The field is bounded: magnitude `1..=999_999`, never `0`, never a raw negative input.
    - Crossing zero flips `In` ↔ `Out` (and vice-versa) and **shakes the kind control**
      (`o-kind.is-shaking`, 350 ms) so the flip is felt, not just seen; `Adjust` keeps its
      signed value and never flips.
-   - **Hold > 500 ms** on either half opens the custom numeric keypad (`0-9`, `000`, `⌫`,
-     Cancelar/Aplicar) seeded with the current magnitude; apply keeps the current kind/sign.
    - Kind radios (`In/Out/Adjust`) stay available for direct selection.
 3. Guard: negative result is rejected before touching the DB (V5) → inline error, no movement.
 4. Success → stock value refreshes and a movement is recorded (V4).

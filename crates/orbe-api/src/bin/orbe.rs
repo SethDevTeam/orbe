@@ -231,6 +231,9 @@ Environment: ORBE_URL (default http://localhost:8080)";
             "POST" => client.post(&url),
             _ => return Err(format!("bad method {method}")),
         };
+        // Minimal test auth: same password as the server (`ORBE_PASSWORD`, 123).
+        let pw = std::env::var("ORBE_PASSWORD").unwrap_or_else(|_| "123".to_string());
+        rb = rb.header("x-orbe-password", pw);
         if let Some(b) = body {
             rb = rb.json(&b);
         }

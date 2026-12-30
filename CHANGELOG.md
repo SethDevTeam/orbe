@@ -9,7 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+### Changed
+- Typography system: added self-hosted subset woff2 **Iosvmata** (`--o-font-data`, figures/
+  codes/keypad) and **Pragmasevka** (`--o-font-condensed`, lists/tables/descriptions/meta),
+  OFL licenses in `public/fonts/`; Atkinson Hyperlegible stays for short relevant data and
+  user input (DESIGN §5, UX §2).
+- Stepper has three explicit zones (`−` | value | `+`): clicking the value opens the keypad;
+  removed the 500 ms hold gesture; compact keypad (244 px, 38 px keys).
+- Responsive/adaptive shell: `height: 100dvh` flex shell with `.o-main` as the scroll
+  region, fluid max width, ≤ 640 px single-scroll layout; scroll affordances
+  (`↕ Hay más contenido — desliza` pill + bottom fade on scrollable lists) toggled reactively.
+- Test-grade auth (P1): shared password `ORBE_PASSWORD` (default `123`), `orbe_session`
+  cookie or `x-orbe-password` header, `/login` page, middleware on all `/api/*` except
+  `/api/v1/auth/*`; CLI/smoke updated; tenancy/users still pending.
 - Mission-control home / T45: `core/home.rs` (`AttentionKind`, `build_attention`,
   `DecisionPackage`/`DecisionOption`/`DecisionStatus`, `resolve_package`,
   `DecisionMemoryEntry`), `flow/home.rs` (`build_home`, `create_package`,

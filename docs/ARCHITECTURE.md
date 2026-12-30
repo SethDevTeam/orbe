@@ -171,11 +171,22 @@ SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
 `.toon` files in `database/seeds/` loaded with `ORBE_SEED=1`. Harness tables: `receipt`
 (payload JSON + unique `idem_key`), `audit`, `task`, `lease` (one row per resource, ms expiry).
 
+## Test auth (P1)
+
+`gate/auth.rs` holds the test-grade credential: one shared password from `ORBE_PASSWORD`
+(default `123`, startup warning), in-memory session tokens (lost on restart), no users/roles.
+`wire/auth.rs` exposes `POST /api/v1/auth/login` (sets HttpOnly `orbe_session` cookie),
+`POST /api/v1/auth/logout` (revokes + clears) and `GET /api/v1/auth/status`; the
+`require_auth` middleware protects every `/api/*` path except `/api/v1/auth/*`, accepting the
+session cookie or the `x-orbe-password` header (CLI/smoke). `orbe` CLI sends `ORBE_PASSWORD`
+(default 123) as that header. UI `/login` posts the password and redirects to `/`.
+**Not production auth** — tenants/users remain pending.
+
 ## Surfaces
 
 | Surface | Entry | Notes |
 |---|---|---|
-| Web | `dx serve` / `just dev` | SSR + hydration; PWA manifest + `sw.js` |
+| Web | `dx serve` / `just dev` | SSR + hydration; PWA manifest + `sw.js`; `/login` test auth; fixed-viewport shell with scroll signals |
 | REST | `/api/v1/inventory/*`, `/api/v1/assistant/*` | for non-Dioxus clients |
 | Server fns | `/api/*`, `/api/assistant/*` | the only path the UI uses (SPEC V7) |
 | CLI / TUI | `orbe` binary (`src/bin/orbe.rs`) | same contract as REST (`--json` for agents, `ORBE_URL`); `orbe tui` is a minimal line REPL over the CLI |

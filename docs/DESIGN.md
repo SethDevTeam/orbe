@@ -100,18 +100,34 @@ or checking, and an always-on `aria-live` message. Sound + haptic are an opt-in 
 
 ## 5. Typography
 
-- **Display:** DM Sans (geometric, modern) — headings, brand, buttons.
-- **Body / long use:** **Atkinson Hyperlegible** (Braille Institute, OFL) — body copy, labels,
-  forms, any text read for long stretches; self-hosted in `public/fonts/` (400/700, latin +
-  latin-ext, `font-display: swap`). High letter/character distinction at small sizes; fallback
-  `system-ui, sans-serif`.
-- **Data:** JetBrains Mono with `tabular-nums` for stock, prices, quantities, SKUs, durations.
-- Scale: fluid; bold weights for hierarchy; no more than three sizes per screen.
+Four families, one job each (all self-hosted in `public/fonts/`, `font-display: swap`,
+latin + latin-ext; licenses in `public/fonts/`):
+
+| Token | Family | Source / license | Used for |
+|---|---|---|---|
+| `--o-font-display` | DM Sans (fallback `system-ui`) | Google Fonts, OFL | headings, brand, buttons, stepper signs |
+| `--o-font-body` | **Atkinson Hyperlegible** | Braille Institute, OFL | short relevant data, user input (`input`, search, reason), labels, TLDR headline |
+| `--o-font-data` | **Iosvmata** | N-R-K/Iosvmata, OFL (Iosevka-derived) | figures with `tabular-nums`: stock, prices, quantities, SKUs, keypad, codes |
+| `--o-font-condensed` | **Pragmasevka** | shytikov/pragmasevka, OFL (Iosevka-derived) | dense structure: tables, product lists/descriptions, card meta, badges, TLDR steps/evidence, orb message/status, scroll hints |
+
+Rules: never set prose or long descriptions in the data face; never set numeric columns in
+the body face (use `tabular-nums` data). `--o-font-mono` is an alias of `--o-font-data`.
+Weights: 400 regular, 700 bold. Scale stays fluid with no more than three sizes per screen.
 
 ## 6. Spacing & layout
 
 - 4 px base grid: 4, 8, 12, 16, 24, 32, 48, 64.
-- Mobile-first, max-width 720 px for content; cards 16 px padding, 12 px radius.
+- **Viewport-first shell:** `.o-shell` is `height: 100dvh; display: flex; flex-direction: column;
+  overflow: hidden` with a fluid max width (`min(100%, 960px)`, 1040 px ≥ 1100 px). The
+  `.o-main` region is the single page scroll container (`flex: 1; min-height: 0; overflow-y:
+  auto`); padding uses `clamp(10px, 2.4vw, 24px)`, cards 16 px padding (12 px ≤ 640 px), 12 px radius.
+- **Responsive breakpoints:** ≤ 640 px compacts the topbar/nav, stacks the stock form
+  full-width, shrinks kind pills and the keypad (`width ≤ 228px`), and removes inner list
+  scrolling so there is only one scroll surface; ≥ 1100 px widens the shell.
+- **Scroll affordance is mandatory** whenever content can hide: the shell shows a fixed pill
+  `↕ Hay más contenido — desliza` while `.o-main` can scroll further; scrollable product lists
+  (`o-scroll-wrap[data-more="true"]`) show a bottom gradient fade. Signals are reactive
+  (scroll, resize, mutation, input) and disappear at the end of the content.
 - Primary actions live in the thumb zone; the orb sits top-centre on mobile, top-right on desktop.
 
 ## 7. Component tokens
@@ -130,17 +146,17 @@ Plain CSS classes, no utility soup (C10).
 | `o-btn` / `o-btn--primary` | actions (min 44 px touch target) |
 | `o-error` | inline, contextual error |
 
-**Planned** (P1 — do not assume these classes exist yet):
+**Shipped in P1** (in addition): `o-orb*`, `o-tldr*`, `o-step`/`o-step__btn`/`o-step__value`,
+`o-keypad*`, `o-scroll-wrap`, `o-page-scroll-hint`, `o-context*`, `o-decision*`, `o-badge*`,
+`o-alert-*`, `o-detail__*`, `o-receipt`, `o-btn--ghost`.
+
+**Planned** (do not assume these classes exist yet):
 
 | Token | Role |
 |---|---|
-| `o-orb` | the crystal ball (state classes: `is-idle`, `is-listening`, `is-thinking`, `is-working`, `is-needs-you`, `is-done`, `is-error`) |
-| `o-attention` / `o-attention__item` | the "needs you" list |
-| `o-decision` | a decision package: question, impact, evidence, recommendation, risk, actions |
+| `o-attention` / `o-attention__item` | the "needs you" list (currently `o-alert-row` inside Home cards) |
 | `o-module` | frame for a module's screens (inventory today) |
-| `o-btn--ghost` | secondary action |
-| `o-badge` / `o-badge--ok` / `o-badge--low` / `o-badge--stardust` | status pills |
-| `o-progress` | task progress (steps, not spinners) |
+| `o-progress` | task progress (steps, not spinners; orb ring covers the in-flight case) |
 | `o-toast` | transient confirmation, auto-dismiss |
 
 ## 8. Feedback channels

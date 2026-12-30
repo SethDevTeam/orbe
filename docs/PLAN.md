@@ -194,7 +194,7 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
 - [x] **Ontología + datos sucios (D16)**: schema canónico (producto/SKU/unidad/proveedor/categoría/alias) con procedencia; detección de duplicados/typos/unidades/precios; evaluar `ontology-anything` como conector de importación con lectores deterministas y confirmación; **benchmarks con corpus sucio**. (detectores + propuestas con procedencia + corpus `dirty-benchmark.toon` + benchmark de reglas; conector `ontology-anything` y alias formales quedan para P2)
 - [ ] **Paridad y rendimiento**: mismas operaciones en UI/API/CLI; probar PWA en Android real con presupuesto de rendimiento.
 - [x] Home de atención + paquetes de decisión + memoria de decisiones. (attention determinista + paquetes con opciones/evidencia/riesgo + resolución con memoria; Home UI + REST + server fns)
-- [ ] Auth + aislamiento por tenant.
+- [ ] Auth + aislamiento por tenant. (P1: auth de prueba con contraseña compartida `ORBE_PASSWORD` default 123, cookie/header, `/login`; **sin tenants ni usuarios reales**)
 - [x] UI + API + CLI sobre el mismo contrato; TUI mínimo. (`orbe` binario: products/alerts/adjust/undo/tasks/dirty/context/ask con `--json`; `orbe tui` REPL de línea)
 - [ ] Usar la cola de merge validada (jjq o `just land`) cuando haya 2+ revisiones concurrentes.
 

@@ -4,4 +4,5 @@
 //! `flow::*` use cases. The flow module is the only thing wire imports from.
 
 pub mod assistant;
+pub mod auth;
 pub mod inventory;

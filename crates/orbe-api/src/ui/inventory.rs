@@ -35,11 +35,53 @@ pub enum Route {
     InventoryNew {},
     #[route("/inventory/:id")]
     InventoryDetail { id: String },
+    #[route("/login")]
+    Login {},
 }
 
 /// App chrome — rendered around the matched route (Dioxus `#[layout]`).
 #[component]
 pub fn Shell() -> Element {
+    // Scroll affordance: toggles the page hint and each scrollable list's
+    // bottom fade whenever hidden content exists below the fold.
+    use_effect(|| {
+        spawn(async move {
+            let _ = document::eval(
+                r#"
+                (() => {
+                    const hint = document.getElementById('o-page-scroll-hint');
+                    const main = document.getElementById('o-main');
+                    const update = () => {
+                        if (main) {
+                            const more = main.scrollHeight > main.clientHeight + 4 &&
+                                (main.scrollTop + main.clientHeight < main.scrollHeight - 8);
+                            if (hint) hint.hidden = !more;
+                        }
+                        document.querySelectorAll('.o-list--scroll').forEach(ul => {
+                            const wrap = ul.closest('.o-scroll-wrap');
+                            if (!wrap) return;
+                            const more = ul.scrollHeight > ul.clientHeight + 4 &&
+                                (ul.scrollTop + ul.clientHeight < ul.scrollHeight - 8);
+                            wrap.dataset.more = more ? 'true' : 'false';
+                        });
+                    };
+                    document.addEventListener('scroll', update, { passive: true, capture: true });
+                    document.addEventListener('input', () => setTimeout(update, 60));
+                    window.addEventListener('resize', update);
+                    const ro = new ResizeObserver(update);
+                    if (main) ro.observe(main);
+                    const attach = () => document.querySelectorAll('.o-list--scroll').forEach(ul => ro.observe(ul));
+                    new MutationObserver(() => { attach(); update(); })
+                        .observe(document.body, { childList: true, subtree: true });
+                    attach();
+                    update();
+                })();
+                "#,
+            )
+            .await;
+        });
+    });
+
     rsx! {
         div { class: "o-shell",
             header { class: "o-topbar",
@@ -50,11 +92,74 @@ pub fn Shell() -> Element {
                     a { href: "/", class: "o-nav__link", "Inicio" }
                     a { href: "/inventory", class: "o-nav__link", "Inventario" }
                     a { href: "/inventory/new", class: "o-nav__link", "Nuevo" }
+                    a { href: "/login", class: "o-nav__link", "Entrar" }
                 }
             }
-            main { class: "o-main",
+            main { class: "o-main", id: "o-main",
                 Outlet::<Route> {}
             }
+        }
+        p {
+            class: "o-page-scroll-hint",
+            id: "o-page-scroll-hint",
+            hidden: true,
+            "↕ Hay más contenido — desliza"
+        }
+    }
+}
+
+/// Minimal test-auth login (P1): posts the password to `/api/v1/auth/login`,
+/// receives the HttpOnly session cookie, then returns to the app.
+#[component]
+pub fn Login() -> Element {
+    let mut password = use_signal(String::new);
+
+    rsx! {
+        section { class: "o-card",
+            header { class: "o-card__head",
+                h2 { class: "o-card__title", "Entrar" }
+            }
+            form {
+                class: "o-form",
+                onsubmit: move |e| {
+                    e.prevent_default();
+                    let pw = password.read().clone();
+                    async move {
+                        let pw_json = serde_json::to_string(&pw).unwrap_or_else(|_| "\"\"".into());
+                        let js = format!(
+                            r#"
+                            (async () => {{
+                              const out = document.getElementById('o-login-msg');
+                              try {{
+                                const r = await fetch('/api/v1/auth/login', {{
+                                  method: 'POST', credentials: 'include',
+                                  headers: {{ 'Content-Type': 'application/json' }},
+                                  body: JSON.stringify({{ password: {pw_json} }})
+                                }});
+                                if (r.ok) {{ location.href = '/'; }}
+                                else if (out) {{ out.textContent = 'Contraseña incorrecta'; }}
+                              }} catch (e) {{
+                                if (out) out.textContent = 'Error de red';
+                              }}
+                            }})();
+                            "#
+                        );
+                        let _ = document::eval(&js).await;
+                    }
+                },
+                label { "Contraseña"
+                    input {
+                        r#type: "password",
+                        name: "password",
+                        autocomplete: "current-password",
+                        value: "{password}",
+                        oninput: move |e| password.set(e.value()),
+                    }
+                }
+                p { id: "o-login-msg", class: "o-error" }
+                button { class: "o-btn o-btn--primary", r#type: "submit", "Entrar" }
+            }
+            p { class: "o-card__meta", "Auth de prueba P1: ORBE_PASSWORD (por defecto 123)." }
         }
     }
 }
@@ -326,9 +431,11 @@ fn ContextIndicator(search: String) -> Element {
 #[component]
 fn ProductList(items: Vec<Product>, reload: ProductsResource) -> Element {
     rsx! {
-        ul { class: "o-list o-list--scroll",
-            for p in items {
-                ProductCard { product: p, reload }
+        div { class: "o-scroll-wrap", "data-more": "false",
+            ul { class: "o-list o-list--scroll",
+                for p in items {
+                    ProductCard { product: p, reload }
+                }
             }
         }
     }
@@ -338,8 +445,8 @@ fn ProductList(items: Vec<Product>, reload: ProductsResource) -> Element {
 fn ProductCard(product: Product, reload: ProductsResource) -> Element {
     let mut qty = use_signal(Qty::initial);
     let shake = use_signal(|| false);
-    let keypad_open = use_signal(|| false);
-    let keypad_buf = use_signal(Keypad::default);
+    let mut keypad_open = use_signal(|| false);
+    let mut keypad_buf = use_signal(Keypad::default);
     let mut reason = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
     let mut receipt = use_signal(|| Option::<Receipt>::None);
@@ -426,10 +533,22 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
                         }
                     }
                 }
+                // Three distinct zones: minus · value (opens keypad) · plus.
                 div { class: "o-step", role: "group", "aria-label": "Cantidad",
-                    StepHalf { plus: false, glyph: "−", aria: "Restar", qty, shake, keypad_open, keypad_buf }
-                    StepHalf { plus: true, glyph: "+", aria: "Sumar", qty, shake, keypad_open, keypad_buf }
-                    span { class: "o-step__value", "aria-live": "polite", "{qty.read().label()}" }
+                    StepButton { plus: false, glyph: "−", aria: "Restar", qty, shake }
+                    button {
+                        r#type: "button",
+                        class: "o-step__value",
+                        "aria-label": "Editar cantidad (abre teclado)",
+                        "aria-live": "polite",
+                        onclick: move |_| {
+                            let cur = *qty.peek();
+                            keypad_buf.set(Keypad::with_value(cur.magnitude()));
+                            keypad_open.set(true);
+                        },
+                        "{qty.read().label()}"
+                    }
+                    StepButton { plus: true, glyph: "+", aria: "Sumar", qty, shake }
                 }
                 input {
                     placeholder: "razón",
@@ -499,64 +618,17 @@ fn kind_slug(k: MovementKind) -> &'static str {
 }
 
 #[component]
-fn StepHalf(
+fn StepButton(
     plus: bool,
     glyph: &'static str,
     aria: &'static str,
     qty: Signal<Qty>,
     shake: Signal<bool>,
-    keypad_open: Signal<bool>,
-    keypad_buf: Signal<Keypad>,
 ) -> Element {
     let mut qty = qty;
     let mut shake = shake;
-    let mut keypad_open = keypad_open;
-    let mut keypad_buf = keypad_buf;
-    let mut hold_token = use_signal(|| 0u64);
-    let mut hold_active = use_signal(|| false);
-    let mut held = use_signal(|| false);
-    let mut suppress_click = use_signal(|| false);
-
-    // Press starts a 500 ms hold timer; releasing earlier steps on click.
-    let start_hold = move |_: PointerEvent| {
-        let tok = *hold_token.peek() + 1;
-        hold_token.set(tok);
-        hold_active.set(true);
-        held.set(false);
-        suppress_click.set(false);
-        spawn(async move {
-            sleep_ms(500).await;
-            if *hold_token.peek() == tok && *hold_active.peek() {
-                held.set(true);
-                let cur = *qty.peek();
-                keypad_buf.set(Keypad::with_value(cur.magnitude()));
-                keypad_open.set(true);
-            }
-        });
-    };
-
-    // Releasing invalidates the timer. After a hold, the following click is swallowed.
-    let end_hold = move |_: PointerEvent| {
-        hold_active.set(false);
-        let tok = *hold_token.peek() + 1;
-        hold_token.set(tok);
-        if *held.peek() {
-            held.set(false);
-            suppress_click.set(true);
-        }
-    };
-
-    let cancel_hold = move |_: PointerEvent| {
-        hold_active.set(false);
-        let tok = *hold_token.peek() + 1;
-        hold_token.set(tok);
-    };
 
     let step = move |_: MouseEvent| {
-        if *suppress_click.peek() {
-            suppress_click.set(false);
-            return;
-        }
         let cur = *qty.peek();
         let res = if plus { cur.plus() } else { cur.minus() };
         qty.set(res.qty);
@@ -572,12 +644,8 @@ fn StepHalf(
     rsx! {
         button {
             r#type: "button",
-            class: if plus { "o-step__half o-step__half--plus" } else { "o-step__half o-step__half--minus" },
+            class: if plus { "o-step__btn o-step__btn--plus" } else { "o-step__btn o-step__btn--minus" },
             "aria-label": aria,
-            onpointerdown: start_hold,
-            onpointerup: end_hold,
-            onpointercancel: cancel_hold,
-            onpointerleave: cancel_hold,
             onclick: step,
             "{glyph}"
         }

@@ -42,6 +42,8 @@ async fn main() {
     };
     let address = fullstack_address_or_localhost();
 
+    let auth = std::sync::Arc::new(orbe_api::gate::auth::AuthState::from_env());
+
     let router = Router::new()
         .serve_dioxus_application(ServeConfig::new(), App)
         .nest(
@@ -52,6 +54,11 @@ async fn main() {
             "/api/v1/assistant",
             wire::assistant::router(assistant_state),
         )
+        .nest("/api/v1/auth", wire::auth::router(auth.clone()))
+        .layer(axum::middleware::from_fn_with_state(
+            auth.clone(),
+            wire::auth::require_auth,
+        ))
         .into_make_service();
 
     let listener = tokio::net::TcpListener::bind(address).await.expect("bind");

@@ -8,6 +8,9 @@ pub mod ports;
 pub mod rules_model;
 
 #[cfg(feature = "server")]
+pub mod auth;
+
+#[cfg(feature = "server")]
 pub mod decision;
 
 #[cfg(feature = "server")]
