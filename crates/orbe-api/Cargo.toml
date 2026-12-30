@@ -11,6 +11,7 @@ dioxus = { version = "0.7", features = ["fullstack", "router"] }
 axum = { version = "0.8", optional = true }
 tokio = { version = "1", features = ["full"], optional = true }
 dioxus-cli-config = { version = "0.7", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 
 # ── Data ──────────────────────────────────────────────────────────────
 serde = { version = "1", features = ["derive"] }
@@ -34,7 +35,7 @@ gloo-timers = { version = "0.3", features = ["futures"] }
 
 [features]
 default = ["server"]
-server = ["dioxus/server", "dep:axum", "dep:tokio", "dep:dioxus-cli-config", "dep:tracing-subscriber", "dep:surrealdb"]
+server = ["dioxus/server", "dep:axum", "dep:tokio", "dep:dioxus-cli-config", "dep:tracing-subscriber", "dep:surrealdb", "dep:reqwest"]
 web = ["dioxus/web"]
 desktop = ["dioxus/desktop"]
 mobile = ["dioxus/mobile"]

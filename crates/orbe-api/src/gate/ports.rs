@@ -10,8 +10,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::core::{
-    AuditEntry, Category, Lease, MovementKind, NewCategory, NewMovement, NewProduct, NewSupplier,
-    Product, Receipt, StockMovement, Supplier, Task, TaskState,
+    AuditEntry, Category, DecisionError, DecisionRequest, DecisionResponse, Lease, MovementKind,
+    NewCategory, NewMovement, NewProduct, NewSupplier, Product, Receipt, StockMovement, Supplier,
+    Task, TaskState,
 };
 
 /// Domain error from a port call. Surreal-specific errors map to one of these.
@@ -108,6 +109,15 @@ pub trait HarnessStore: Send + Sync {
     /// Release only if `holder` still owns the lease. Missing/other-holder is a no-op.
     async fn release_lease(&self, resource: &str, holder: &str) -> Result<(), RepoError>;
     async fn get_lease(&self, resource: &str) -> Result<Option<Lease>, RepoError>;
+}
+
+/// Swappable decision model (D15 / SPEC C24). Answers typed questions with
+/// calibrated probabilities. Adapters: rules floor, hosted/local model over
+/// HTTP (d1.3-ultra, Decider Flash, Ollama, custom API).
+#[async_trait]
+pub trait DecisionModel: Send + Sync {
+    fn name(&self) -> &str;
+    async fn decide(&self, req: DecisionRequest) -> Result<DecisionResponse, DecisionError>;
 }
 
 /// External task tracker mirror (T39: task queue as `br` issues).

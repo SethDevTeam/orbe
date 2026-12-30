@@ -10,12 +10,12 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    AdjustStockInput, AppContext, AuditEntry, Category, MovementKind, NewCategory, NewProduct,
-    NewSupplier, Product, Receipt, StockMovement, Supplier, Task, TaskFacts, TaskRequest,
-    UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, Category, DecisionRequest, MovementKind, NewCategory,
+    NewProduct, NewSupplier, Product, Receipt, StockMovement, Supplier, Task, TaskFacts,
+    TaskRequest, UndoInput,
 };
 use crate::flow::context::ContextRequest;
-use crate::flow::{self, FlowError};
+use crate::flow::{self, DecisionOutcome, FlowError};
 use crate::gate::{CategoryRepo, MovementLog, SupplierRepo};
 
 #[cfg(feature = "server")]
@@ -305,4 +305,17 @@ pub async fn list_audits() -> Result<Vec<AuditEntry>, ServerFnError> {
     flow::list_audits(rt.harness.as_ref())
         .await
         .map_err(map_err)
+}
+
+#[post("/api/assistant/decisions")]
+pub async fn request_decision(req: DecisionRequest) -> Result<DecisionOutcome, ServerFnError> {
+    let rt = runtime().await?;
+    flow::decide(
+        rt.decision.as_ref(),
+        rt.decision_fallback.as_ref(),
+        None,
+        req,
+    )
+    .await
+    .map_err(map_err)
 }

@@ -280,6 +280,10 @@ impl IntoResponse for ApiError {
             }
             FlowError::Conflict(msg) => (StatusCode::CONFLICT, format!("conflict: {msg}")),
             FlowError::Invalid { .. } => (StatusCode::UNPROCESSABLE_ENTITY, self.0.to_string()),
+            FlowError::Model(msg) => {
+                tracing::error!(error = %msg, "decision model error");
+                (StatusCode::SERVICE_UNAVAILABLE, format!("model: {msg}"))
+            }
             FlowError::Verification(msg) => {
                 tracing::error!(error = %msg, "verification failed");
                 (

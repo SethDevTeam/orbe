@@ -220,6 +220,18 @@ c=$(code -X POST "$ASST/context" -H 'Content-Type: application/json' \
     -d '{"route":""}')
 [[ "$c" == "422" ]] && ok "assistant context empty route → 422" || fail "context empty route → $c"
 
+# D15 decision model: typed question → calibrated answer routed by threshold
+curl -s -X POST "$ASST/decisions" -H 'Content-Type: application/json' \
+    -d '{"questions":[{"type":"choice","id":"intent","prompt":"Reponer el estante","options":["reponer","borrar"]}]}' \
+    | jqp "assert d['response']['model']=='rules' and d['used_fallback'] is False and d['routed'][0]['band']=='auto' and d['routed'][0]['probability']==0.9" \
+    && ok "assistant decision → rules answer, band auto (0.9)" || fail "assistant decision failed"
+curl -s -X POST "$ASST/decisions" -H 'Content-Type: application/json' \
+    -d '{"questions":[{"type":"choice","id":"intent","prompt":"¿Reponer o borrar?","options":["reponer","borrar"]}]}' \
+    | jqp "assert d['routed'][0]['band']=='reject' and d['routed'][0]['probability']==0.5" \
+    && ok "assistant decision ambiguous → band reject (0.5)" || fail "ambiguous decision band wrong"
+c=$(code -X POST "$ASST/decisions" -H 'Content-Type: application/json' -d '{"questions":[]}')
+[[ "$c" == "422" ]] && ok "assistant decision no questions → 422" || fail "decision empty → $c"
+
 code -X DELETE "$REST/$HSKU" >/dev/null
 
 # ── RPC: happy paths only (Dioxus wraps failures as 500) ─────────────────────

@@ -186,7 +186,7 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
 - [ ] Módulo de inventario completo y limpio (el contrato de módulo es la base; cada superficie sigue `UX.md`).
 - [x] Harness del asistente: estados, cola de tareas (br), dry-run, receipts, atomicidad, rollback.
 - [x] **Contexto de app (D14)**: snapshot instantáneo del estado (ruta, entidades visibles, selección, formulario, eventos/tareas recientes) + DOM/a11y; captura visual solo bajo demanda; presupuesto de contexto, caché/eventos y consentimiento; **sin captura del SO en MVP**.
-- [ ] **Decisor enchufable (D15)**: port `DecisionModel` con preguntas tipadas (noul/choice/score/text/date/span/box) y probabilidades calibradas; adaptadores reglas (piso), **d1.3-ultra**, **Decider Flash v1.3**, custom API y Ollama opcional; umbrales, fallback y **benchmark en corpus sucio**.
+- [ ] **Decisor enchufable (D15)**: port `DecisionModel` con preguntas tipadas (noul/choice/score/text/date/span/box) y probabilidades calibradas; adaptadores reglas (piso), **d1.3-ultra**, **Decider Flash v1.3**, custom API y Ollama opcional; umbrales, fallback y **benchmark en corpus sucio**. (port + reglas + adaptador HTTP + umbrales/fallback hechos P1.4; benchmark con el corpus sucio en P1.6)
 - [ ] **Orbe expresivo (D17)**: feelings/activities/gaze nativos en Dioxus (SVG/canvas/CSS), resting mood, hold/over/settleMotion; mira/ressalta el control sugerido (Guide mode) sin bloquear.
 - [ ] **Respuesta TLDR + confianza (D18)**: resultado en 1 línea + acción; detalle expandible (pasos/evidencia/visual); confirmación antes de escribir, undo/audit, costo/latencia visibles por tarea.
 - [ ] Ejecución con modelos pequeños + verificación proporcional + anti-colisión (leases).

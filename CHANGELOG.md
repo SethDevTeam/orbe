@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Pluggable decision model / D15 (C24): typed questions (`null`/`choice`/`score`/`text`/
+  `date`/`span`/`box`) with calibrated probabilities and threshold routing
+  (`auto=0.85`, `confirm=0.60`, else `reject`; missing/invalid answers rejected) in
+  `core/decision.rs`; `DecisionModel` port; deterministic `RulesDecisionModel` floor
+  (`gate/rules_model.rs`) with keyword/quote/date/span extraction and explicit overrides;
+  HTTP adapter for d1.3-ultra / Decider Flash / Ollama / custom API (`gate/decision.rs`,
+  env `ORBE_DECISION_PROVIDER`/`ENDPOINT`/`API_KEY`/`MODEL`, auto-fallback to rules);
+  `flow::decide`; REST `POST /api/v1/assistant/decisions` + server fn `request_decision`.
 - App context / D14 (`core/context.rs`, `flow/context.rs`): `AppContext` snapshot (route,
   visible entities from inventory list/search, selection, open form, recent events + tasks,
   optional DOM/a11y subset), sensitive-field redaction (`password`/`token`/`cvv`/… →

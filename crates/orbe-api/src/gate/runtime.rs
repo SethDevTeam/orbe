@@ -8,7 +8,8 @@ use surrealdb::engine::local::Db;
 use surrealdb::Surreal;
 
 use super::memory::MemoryTaskTracker;
-use super::ports::TaskTracker;
+use super::ports::{DecisionModel, TaskTracker};
+use super::rules_model::RulesDecisionModel;
 use super::surreal::{
     open, SurrealCategoryRepo, SurrealHarnessStore, SurrealMovementLog, SurrealProductRepo,
     SurrealSupplierRepo,
@@ -28,6 +29,10 @@ pub struct Runtime {
     pub harness: Arc<SurrealHarnessStore>,
     /// `br` mirror when `ORBE_TASK_QUEUE=br`; local no-op ids otherwise.
     pub tracker: Arc<dyn TaskTracker>,
+    /// D15 decision model from env (`ORBE_DECISION_PROVIDER`), rules by default.
+    pub decision: Arc<dyn DecisionModel>,
+    /// Always-available rules floor used when `decision` errors or misbehaves.
+    pub decision_fallback: Arc<dyn DecisionModel>,
     /// D14 snapshot cache: fresh for `CONTEXT_TTL_SECS`, invalidated on any mutation.
     context_cache: Arc<Mutex<ContextCache>>,
     pub db: Arc<Surreal<Db>>,
@@ -84,6 +89,8 @@ impl Runtime {
             } else {
                 Arc::new(MemoryTaskTracker::default())
             };
+        let decision = super::decision::from_env();
+        let decision_fallback: Arc<dyn DecisionModel> = Arc::new(RulesDecisionModel::new());
         Self {
             products,
             movements,
@@ -91,6 +98,8 @@ impl Runtime {
             suppliers,
             harness,
             tracker,
+            decision,
+            decision_fallback,
             context_cache: Arc::new(Mutex::new(ContextCache::new())),
             db,
         }

@@ -10,9 +10,10 @@ use axum::{
 };
 
 use crate::core::{
-    AdjustStockInput, AppContext, AuditEntry, Receipt, Task, TaskFacts, TaskRequest, UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, DecisionRequest, Receipt, Task, TaskFacts,
+    TaskRequest, UndoInput,
 };
-use crate::flow::{self, context::ContextRequest};
+use crate::flow::{self, context::ContextRequest, DecisionOutcome};
 use crate::gate::{Runtime, SystemClock};
 use crate::wire::inventory::ApiError;
 
@@ -31,6 +32,7 @@ pub fn router(state: AssistantState) -> Router {
         .route("/receipts/{id}/undo", post(undo))
         .route("/audits", get(list_audits))
         .route("/context", post(capture_context))
+        .route("/decisions", post(decide))
         .with_state(state)
 }
 
@@ -158,4 +160,20 @@ async fn capture_context(
         s.runtime.store_context(&scope, ctx.clone());
     }
     Ok(Json(ctx))
+}
+
+/// D15: typed questions → calibrated answers routed by threshold, with the
+/// rules floor as automatic fallback.
+async fn decide(
+    State(s): State<AssistantState>,
+    Json(req): Json<DecisionRequest>,
+) -> Result<Json<DecisionOutcome>, ApiError> {
+    let out = flow::decide(
+        s.runtime.decision.as_ref(),
+        s.runtime.decision_fallback.as_ref(),
+        None,
+        req,
+    )
+    .await?;
+    Ok(Json(out))
 }

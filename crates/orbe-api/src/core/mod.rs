@@ -11,6 +11,7 @@
 pub mod assistant;
 pub mod category;
 pub mod context;
+pub mod decision;
 pub mod movement;
 pub mod product;
 pub mod supplier;
@@ -25,6 +26,10 @@ pub use context::{
     is_sensitive_field, privacy_line, redact_form, trim_to_budget, validate_visual_consent,
     AppContext, Consent, ContextCache, ContextEntity, ContextEvent, ContextSelection, ContextTask,
     DomNode, FormField, FormState, VisualCapture, CONTEXT_BUDGET_BYTES, CONTEXT_TTL_SECS,
+};
+pub use decision::{
+    route, Answer, AnswerValue, ConfidenceBand, DecisionError, DecisionRequest, DecisionResponse,
+    Question, RoutedAnswer, Thresholds, DEFAULT_AUTO_THRESHOLD, DEFAULT_CONFIRM_THRESHOLD,
 };
 pub use movement::{MovementKind, NewMovement, StockMovement};
 pub use product::{NewProduct, Product};

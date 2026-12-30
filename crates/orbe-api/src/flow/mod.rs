@@ -9,6 +9,7 @@
 pub mod assistant;
 pub mod catalog;
 pub mod context;
+pub mod decision;
 pub mod inventory;
 
 pub use assistant::{
@@ -20,6 +21,7 @@ pub use catalog::{
     list_suppliers,
 };
 pub use context::{capture_context, context_scope, ContextRequest};
+pub use decision::{decide, DecisionOutcome};
 pub use inventory::{
     adjust_stock, create_product, delete_product, get_product, list_products, low_stock_alerts,
     search_products, update_product, FlowError,

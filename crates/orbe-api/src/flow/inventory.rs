@@ -23,6 +23,9 @@ pub enum FlowError {
     /// Re-read after a write did not match the receipt (rollback / undo verification).
     #[error("verification failed: {0}")]
     Verification(String),
+    /// No decision model (primary or fallback) produced a valid answer.
+    #[error("decision model failed: {0}")]
+    Model(String),
 }
 
 pub async fn create_product(repo: &dyn ProductRepo, new: NewProduct) -> Result<Product, FlowError> {

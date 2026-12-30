@@ -5,6 +5,10 @@
 
 pub mod memory;
 pub mod ports;
+pub mod rules_model;
+
+#[cfg(feature = "server")]
+pub mod decision;
 
 #[cfg(feature = "server")]
 pub mod surreal;
@@ -16,9 +20,10 @@ pub mod runtime;
 pub mod tracker;
 
 pub use ports::{
-    CategoryRepo, Clock, HarnessStore, MovementLog, ProductRepo, RepoError, SupplierRepo,
-    SystemClock, TaskTracker,
+    CategoryRepo, Clock, DecisionModel, HarnessStore, MovementLog, ProductRepo, RepoError,
+    SupplierRepo, SystemClock, TaskTracker,
 };
+pub use rules_model::RulesDecisionModel;
 
 #[cfg(feature = "server")]
 pub use runtime::Runtime;

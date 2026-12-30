@@ -97,6 +97,28 @@ harness audit trail + tasks) — no OS capture. Surfaces: `POST /api/v1/assistan
 and server fn `capture_app_context` (`POST /api/assistant/context`); the inventory page shows
 a `ContextIndicator` with the visible affordance + privacy line.
 
+## Decision model (D15, SPEC C24)
+
+Typed questions (`null` · `choice` · `score` · `text` · `date` · `span` · `box`) and typed
+answers carrying calibrated probability `0..=1` (`core/decision.rs`). `Thresholds`
+(default `auto=0.85`, `confirm=0.60`) route each answer: `auto` applies, `confirm` is
+proposed, `reject` never acts (missing/invalid/low-confidence answers are rejected).
+
+| Piece | Where |
+|---|---|
+| Port `DecisionModel::decide(DecisionRequest) → DecisionResponse` | `gate/ports.rs` |
+| Rules floor (deterministic keywords/quotes/dates; honest low confidence) | `gate/rules_model.rs` |
+| HTTP adapter (d1.3-ultra, Decider Flash, Ollama, custom API) + env factory | `gate/decision.rs` |
+| Use case `decide`: validate → primary → fallback rules on error/invalid → route | `flow/decision.rs` |
+| REST `POST /api/v1/assistant/decisions`, server fn `request_decision` | `wire/assistant.rs`, `ui/server_fns.rs` |
+
+Wire contract for any HTTP model: POST `DecisionRequest` JSON (`questions`, optional
+`context`, optional `max_latency_ms`) → `DecisionResponse` JSON (`model`, `answers`,
+`latency_ms`). Environment: `ORBE_DECISION_PROVIDER` = `rules` (default) | `d1` | `decider` |
+`ollama` | `custom`; `ORBE_DECISION_ENDPOINT` (required for non-rules); `ORBE_DECISION_API_KEY`
+(bearer, optional); `ORBE_DECISION_MODEL` (name label). Missing endpoint or adapter error
+falls back to the rules floor, never fails startup.
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
