@@ -1,10 +1,11 @@
 //! Orb + TLDR feedback components (D17/D18, SPEC C22).
 //!
-//! The orb renders its deterministic `OrbState` (feeling class + activity
-//! animation + progress ring) and always announces via `aria-live`. Sound and
-//! haptic feedback are opt-in (checkbox, default off). The TLDR component
-//! renders the fixed response order: 1-line headline + action, expandable
-//! steps/evidence, then confidence/latency/cost badges.
+//! The orb is a floating character over the app (Clippy-style): own font,
+//! own popups, WebGL shader motion, click-to-open dialog, drag physics with
+//! BubbleStatus-style inertia, flick/dock hide streak (6 s → 36 s → locked
+//! until call or focus after 60 s), sounds + haptics on by default.
+//! The TLDR component renders the fixed response order: 1-line headline +
+//! action, expandable steps/evidence, confidence/latency/cost badges.
 
 use dioxus::prelude::*;
 
@@ -36,71 +37,72 @@ fn activity_slug(a: OrbActivity) -> &'static str {
     }
 }
 
-/// Expressive orb: SVG-free CSS core + progress ring, aria-live message, and
-/// an opt-in sound/haptic channel (off by default).
+/// Floating orb character: shader bubble + own popup + drag/hide physics.
 #[component]
-pub fn Orb(state: OrbState) -> Element {
-    let mut sound_on = use_signal(|| false);
+pub fn OrbOverlay(state: OrbState, tldr: Option<Tldr>) -> Element {
     let feel = feel_slug(state.feeling);
     let activity = activity_slug(state.activity);
     let message = state.message.clone();
-    let message_effect = state.message.clone();
-    let label = state.message.clone();
+    let data_message = state.message.clone();
     let progress = state.progress;
 
-    // Announce haptic + beep on state change only when the user opted in.
-    use_effect(move || {
-        let on = sound_on();
-        let msg = message_effect.clone();
-        if on {
-            spawn(async move {
-                let js = format!(
-                    r#"
-                    (() => {{
-                        try {{ if (navigator.vibrate) navigator.vibrate(20); }} catch (e) {{}}
-                        try {{
-                            const AC = window.AudioContext || window.webkitAudioContext;
-                            if (!AC) return;
-                            const ac = new AC();
-                            const o = ac.createOscillator();
-                            const g = ac.createGain();
-                            o.frequency.value = {freq};
-                            g.gain.value = 0.03;
-                            o.connect(g); g.connect(ac.destination);
-                            o.start(); o.stop(ac.currentTime + 0.08);
-                        }} catch (e) {{}}
-                    }})();
-                    "#,
-                    freq = match msg.as_str() {
-                        "Listo" => 880,
-                        "Necesita tu decisión" => 440,
-                        _ => 660,
-                    }
-                );
-                let _ = document::eval(&js).await;
-            });
-        }
+    use_effect(|| {
+        spawn(async move {
+            let _ = document::eval(ORB_JS).await;
+        });
     });
 
     rsx! {
-        div { class: "o-orb-wrap",
-            div {
+        div {
+            id: "o-orb",
+            class: "o-orb-float",
+            "data-feel": "{feel}",
+            "data-activity": "{activity}",
+            "data-message": "{data_message}",
+            "data-open": "false",
+            button {
+                id: "o-orb-bubble",
+                r#type: "button",
                 class: "o-orb o-orb--{feel} o-orb--{activity}",
-                role: "img",
-                "aria-label": "Orbe: {label}",
+                "aria-label": "Orbe: {message}. Clic para abrir; arrastra para mover o esconder.",
+                canvas { id: "o-orb-shader", class: "o-orb__shader", width: "96", height: "96" }
                 div { class: "o-orb__core" }
                 if progress {
                     div { class: "o-orb__ring", "aria-hidden": "true" }
                 }
             }
-            span { class: "o-orb__message", "aria-live": "polite", "aria-atomic": "true", "{message}" }
-            label { class: "o-orb__sound",
-                input {
-                    r#type: "checkbox",
-                    checked: "{sound_on}",
-                    onchange: move |e| sound_on.set(e.checked()),
+            div { id: "o-orb-popup", class: "o-orb-popup", role: "dialog", "aria-label": "Orbe",
+                p { class: "o-orb-popup__msg", "{message}" }
+                if let Some(t) = tldr {
+                    p { class: "o-orb-popup__headline", "{t.headline}" }
+                    if let Some(a) = t.action.as_ref() {
+                        span { class: "o-orb-popup__action", "{a}" }
+                    }
+                    ul { class: "o-orb-popup__steps",
+                        for s in t.steps.iter() {
+                            li { key: "{s}", "{s}" }
+                        }
+                    }
+                    div { class: "o-orb-popup__meta",
+                        if let Some(b) = t.confidence_band {
+                            span { "{confidence_label(b)}" }
+                        }
+                        if let Some(ms) = t.latency_ms {
+                            span { " · {ms} ms" }
+                        }
+                        if let Some(cost) = t.cost_label.as_ref() {
+                            span { " · {cost}" }
+                        }
+                    }
                 }
-                " sonido + háptico"
+            }
+            p { id: "o-orb-live", class: "o-sr-only", "aria-live": "polite", "aria-atomic": "true", "{message}" }
+            button {
+                id: "o-orb-call",
+                r#type: "button",
+                class: "o-orb-call",
+                hidden: true,
+                "Llamar al orbe"
             }
         }
     }
@@ -143,3 +145,307 @@ pub fn TldrView(tldr: Tldr) -> Element {
         }
     }
 }
+
+/// Self-contained orb behaviour: shader, sound/haptics, click popup, drag
+/// physics and hide streak. Mirrors `core::orb` (6 s / 36 s / locked 60 s).
+const ORB_JS: &str = r#"
+(() => {
+  const root = document.getElementById('o-orb');
+  const bubble = document.getElementById('o-orb-bubble');
+  const popup = document.getElementById('o-orb-popup');
+  const call = document.getElementById('o-orb-call');
+  if (!root || !bubble || root.dataset.ready === '1') return;
+  root.dataset.ready = '1';
+
+  // ── WebGL shader: smooth, constant, subtle flow inside the bubble ───────
+  const canvas = document.getElementById('o-orb-shader');
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try {
+    const gl = canvas && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'));
+    if (gl) {
+      const vs = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
+      const fs = `
+        precision mediump float;
+        uniform float u_t; uniform vec2 u_res;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        void main(){
+          vec2 uv = gl_FragCoord.xy / u_res;
+          vec2 p = uv * 2.0 - 1.0;
+          float r = length(p);
+          float t = u_t * 0.32;
+          float n = noise(p * 2.1 + vec2(t, -t * 0.65));
+          n += 0.5 * noise(p * 4.2 - vec2(t * 0.55, t * 0.8));
+          n /= 1.5;
+          vec3 a = vec3(0.42, 0.13, 0.66);
+          vec3 b = vec3(0.18, 0.83, 0.75);
+          vec3 c = vec3(0.99, 0.90, 0.54);
+          vec3 col = mix(a, b, smoothstep(0.22, 0.78, n));
+          col = mix(col, c, smoothstep(0.74, 0.96, n + 0.12 * sin(t * 0.7)));
+          col *= 0.55 + 0.45 * smoothstep(0.98, 0.25, r);
+          float alpha = smoothstep(1.0, 0.5, r);
+          gl_FragColor = vec4(col, alpha);
+        }`;
+      const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, mk(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, mk(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'p');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const uT = gl.getUniformLocation(prog, 'u_t');
+      const uR = gl.getUniformLocation(prog, 'u_res');
+      const draw = (ms) => {
+        if (!document.getElementById('o-orb-shader')) return;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform1f(uT, reduce ? 0 : ms / 1000);
+        gl.uniform2f(uR, canvas.width, canvas.height);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (!reduce) requestAnimationFrame(draw);
+      };
+      requestAnimationFrame(draw);
+    }
+  } catch (e) { /* CSS gradient fallback */ }
+
+  // ── Sound + haptics: always on by default (no toggle) ───────────────────
+  let audio = null;
+  const unlock = () => {
+    if (audio) return;
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audio = new AC(); } catch (e) {}
+  };
+  const beep = (freq = 660, dur = 0.07, gain = 0.03) => {
+    try {
+      unlock();
+      if (!audio) return;
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = freq; g.gain.value = gain;
+      o.connect(g); g.connect(audio.destination);
+      o.start(); o.stop(audio.currentTime + dur);
+    } catch (e) {}
+  };
+  const haptic = (ms = 15) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
+  let lastMsg = root.dataset.message || '';
+  new MutationObserver(() => {
+    const msg = root.dataset.message || '';
+    if (msg === lastMsg) return;
+    lastMsg = msg;
+    beep(msg === 'Listo' ? 880 : (msg.includes('decisión') ? 440 : 660));
+    haptic(msg.includes('decisión') ? 30 : 15);
+  }).observe(root, { attributes: true, attributeFilter: ['data-message'] });
+  bubble.addEventListener('pointerdown', unlock, { passive: true });
+
+  // ── Position + drag physics (BubbleStatus-style) ────────────────────────
+  const KEY = 'orbe.orb';
+  const SIZE = 64, GAP = 10, EDGE = 8;
+  const flickSpeed = 1600, clickMax = 6, dragMin = 4;
+  const FRICTION = 0.92, RESTITUTION = 0.35, DAMPING = 0.6, SNAP = 24;
+  const DOCK_H = 120, DOCK_HALF = 240;
+  const HIDE_1 = 6000, HIDE_EXTRA = 30000, LOCK = 60000;
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
+  let st = Object.assign({ x: null, y: null, count: 0, hiddenAt: 0, hidden: false }, load());
+  let raf = 0, timer = 0, dragging = false, moved = false;
+  let downAt = 0, start = { x: 0, y: 0 }, last = { x: 0, y: 0 };
+  let vx = 0, vy = 0;
+  let samples = [];
+  const maxX = () => Math.max(EDGE, window.innerWidth - SIZE - EDGE);
+  const maxY = () => Math.max(EDGE, window.innerHeight - SIZE - EDGE);
+  const clampX = (x) => Math.min(maxX(), Math.max(EDGE, x));
+  const clampY = (y) => Math.min(maxY(), Math.max(EDGE, y));
+  const defaultPos = () => ({ x: maxX(), y: Math.max(EDGE, window.innerHeight - 180) });
+
+  function place(x, y, scale) {
+    st.x = x; st.y = y;
+    bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${scale || 1})`;
+    if (root.dataset.open === 'true') positionPopup();
+  }
+  function positionPopup() {
+    if (!popup) return;
+    const w = Math.min(260, window.innerWidth - 16);
+    popup.style.width = w + 'px';
+    const h = popup.offsetHeight || 120;
+    const left = Math.min(window.innerWidth - w - EDGE, Math.max(EDGE, st.x + SIZE / 2 - w / 2));
+    const above = st.y > h + GAP + EDGE;
+    popup.style.left = left + 'px';
+    popup.style.top = (above ? st.y - h - GAP : st.y + SIZE + GAP) + 'px';
+    popup.dataset.side = above ? 'above' : 'below';
+  }
+  function settle() {
+    const step = () => {
+      vx *= FRICTION; vy *= FRICTION;
+      let x = st.x + vx * 16.7 / 1000, y = st.y + vy * 16.7 / 1000;
+      let bounced = false;
+      if (x < EDGE) { x = EDGE; if (vx < 0) { vx = -vx * RESTITUTION; vy *= DAMPING; bounced = true; } }
+      if (x > maxX()) { x = maxX(); if (vx > 0) { vx = -vx * RESTITUTION; vy *= DAMPING; bounced = true; } }
+      if (y < EDGE) { y = EDGE; if (vy < 0) { vy = -vy * RESTITUTION; vx *= DAMPING; bounced = true; } }
+      if (y > maxY()) { y = maxY(); if (vy > 0) { vy = -vy * RESTITUTION; vx *= DAMPING; bounced = true; } }
+      place(x, y);
+      if (Math.hypot(vx, vy) < 12 && !bounced) {
+        let fx = st.x, fy = st.y;
+        if (Math.abs(fx - EDGE) <= SNAP) fx = EDGE;
+        else if (Math.abs(fx - maxX()) <= SNAP) fx = maxX();
+        if (Math.abs(fy - EDGE) <= SNAP) fy = EDGE;
+        else if (Math.abs(fy - maxY()) <= SNAP) fy = maxY();
+        place(fx, fy);
+        st.x = fx; st.y = fy; save(st);
+        raf = 0;
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+
+  // ── Hide streak: 1st → 6 s, 2nd → 36 s, 3rd+ → locked (call / focus 60 s)
+  function scheduleReturn() {
+    clearTimeout(timer); timer = 0;
+    if (st.count === 1) timer = setTimeout(() => returnOrb(), HIDE_1);
+    else if (st.count === 2) timer = setTimeout(() => returnOrb(), HIDE_1 + HIDE_EXTRA);
+    else timer = 0;
+  }
+  function hideOrb() {
+    cancelAnimationFrame(raf);
+    if (st.hidden) return;
+    st.count = (st.count || 0) + 1;
+    st.hiddenAt = Date.now();
+    st.hidden = true;
+    save(st);
+    root.classList.add('is-hidden');
+    root.dataset.open = 'false';
+    if (call) call.hidden = false;
+    beep(330, 0.08, 0.025); haptic(20);
+    scheduleReturn();
+  }
+  function returnOrb(resetStreak) {
+    clearTimeout(timer); timer = 0;
+    st.hidden = false;
+    if (resetStreak) { st.count = 0; }
+    st.hiddenAt = 0;
+    const p = defaultPos();
+    st.x = p.x; st.y = p.y; save(st);
+    root.classList.remove('is-hidden');
+    if (call) call.hidden = true;
+    bubble.style.transition = 'transform 1800ms cubic-bezier(0.22, 1, 0.36, 1)';
+    place(p.x, p.y);
+    setTimeout(() => { bubble.style.transition = ''; }, 1900);
+    beep(660, 0.06, 0.025);
+  }
+  if (call) {
+    call.addEventListener('click', () => {
+      unlock();
+      const s = load();
+      if (s.x != null) { st.x = clampX(s.x); st.y = clampY(s.y); }
+      returnOrb(true);
+      beep(660, 0.06); haptic(15);
+    });
+  }
+  const onFocus = () => {
+    if (!st.hidden) return;
+    if (st.count >= 3 && Date.now() - st.hiddenAt >= LOCK) {
+      const s = load();
+      if (s.x != null) { st.x = clampX(s.x); st.y = clampY(s.y); }
+      returnOrb(true);
+    }
+  };
+  window.addEventListener('focus', onFocus);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onFocus(); });
+
+  // ── Pointer: click opens popup, drag moves, strong flick/dock hides ─────
+  bubble.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    unlock();
+    try { bubble.setPointerCapture(e.pointerId); } catch (err) {}
+    cancelAnimationFrame(raf); raf = 0;
+    bubble.style.transition = '';
+    dragging = true; moved = false;
+    downAt = performance.now();
+    start = { x: e.clientX, y: e.clientY };
+    last = { x: e.clientX, y: e.clientY };
+    samples = [{ t: downAt, x: start.x, y: start.y }];
+    bubble.classList.add('dragging');
+    if (st.x == null) { const p = defaultPos(); place(p.x, p.y); }
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - last.x, dy = e.clientY - last.y;
+    last = { x: e.clientX, y: e.clientY };
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= dragMin) moved = true;
+    if (!moved) return;
+    place(clampX(st.x + dx), clampY(st.y + dy), 0.92);
+    const now = performance.now();
+    samples.push({ t: now, x: e.clientX, y: e.clientY });
+    while (samples.length > 2 && now - samples[0].t > 120) samples.shift();
+  });
+  const endDrag = (e, cancelled) => {
+    if (!dragging) return;
+    dragging = false;
+    bubble.classList.remove('dragging');
+    try { bubble.releasePointerCapture(e.pointerId); } catch (err) {}
+    const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    const elapsed = performance.now() - downAt;
+    if (!cancelled && !moved && dist < clickMax && elapsed < 300) {
+      root.dataset.open = root.dataset.open === 'true' ? 'false' : 'true';
+      if (root.dataset.open === 'true') positionPopup();
+      beep(520, 0.04, 0.02); haptic(10);
+      place(st.x, st.y, 1);
+      return;
+    }
+    const now = performance.now();
+    const recent = samples.filter((s) => now - s.t <= 100);
+    vx = 0; vy = 0;
+    if (recent.length >= 2) {
+      const a = recent[0], b = recent[recent.length - 1];
+      const dt = (b.t - a.t) / 1000;
+      if (dt > 0.001) { vx = (b.x - a.x) / dt; vy = (b.y - a.y) / dt; }
+    }
+    samples = [];
+    const speed = Math.hypot(vx, vy);
+    const cx = st.x + SIZE / 2, cy = st.y + SIZE / 2;
+    const inDock = Math.abs(cx - window.innerWidth / 2) <= DOCK_HALF && cy > window.innerHeight - DOCK_H;
+    if (!cancelled && (speed > flickSpeed || inDock)) { place(st.x, st.y, 1); hideOrb(); return; }
+    if (cancelled) { vx = 0; vy = 0; }
+    place(st.x, st.y, 1);
+    settle();
+  };
+  window.addEventListener('pointerup', (e) => endDrag(e, false));
+  window.addEventListener('pointercancel', (e) => endDrag(e, true));
+
+  document.addEventListener('pointerdown', (e) => {
+    if (root.dataset.open === 'true' && !root.contains(e.target)) root.dataset.open = 'false';
+  });
+  window.addEventListener('resize', () => {
+    if (st.x == null) return;
+    st.x = clampX(st.x); st.y = clampY(st.y);
+    place(st.x, st.y);
+  });
+
+  // ── Boot ────────────────────────────────────────────────────────────────
+  const p = (st.x == null || st.hidden) ? defaultPos() : { x: clampX(st.x), y: clampY(st.y) };
+  if (st.hidden) {
+    const elapsed = Date.now() - (st.hiddenAt || 0);
+    if (st.count >= 3 && elapsed >= LOCK) {
+      st.count = 0; st.hidden = false; st.hiddenAt = 0;
+      place(p.x, p.y); save(st);
+    } else {
+      place(p.x, p.y);
+      root.classList.add('is-hidden');
+      if (call) call.hidden = false;
+      scheduleReturn();
+    }
+  } else {
+    place(p.x, p.y);
+    save(st);
+  }
+})();
+"#;

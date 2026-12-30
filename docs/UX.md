@@ -69,9 +69,13 @@ Nav: `Inicio · Inventario · Nuevo · Entrar` (topbar links). Mobile-first, flu
 1. `kind (in/out/adjust) · qty · reason` → `Aplicar`.
 2. **Qty stepper** has **three distinct zones** (`−` | value | `+`):
    - Tap/click **`−`** → subtract 1; **`+`** → add 1.
-   - Tap/click the **value itself** → opens the compact numeric keypad (`0-9`, `000`, `⌫`,
-     Cancelar/Aplicar, ~244 px wide, 38 px keys) seeded with the current magnitude; apply keeps
-     the current kind/sign. **No hold gesture** (the old 500 ms hold is gone).
+   - Tap/click the **value itself** → the field becomes the edited value (`is-editing`
+     highlight) and the compact keypad popover (`0-9`, `000`, `⌫`, Cancelar/Aplicar, ~244 px,
+     38 px keys) opens **anchored to that field** — below it when there is room, flipped
+     **above** it when the field is near the bottom edge; it adapts on resize/scroll. The
+     popup is a transformation of the field: digits update the field value live and no
+     duplicate display exists inside the popup. Cancelar restores the previous magnitude;
+     Aplicar closes keeping the typed value + current kind/sign. **No hold gesture**.
    - The field is bounded: magnitude `1..=999_999`, never `0`, never a raw negative input.
    - Crossing zero flips `In` ↔ `Out` (and vice-versa) and **shakes the kind control**
      (`o-kind.is-shaking`, 350 ms) so the flip is felt, not just seen; `Adjust` keeps its
@@ -130,6 +134,14 @@ Confirmation before writes; undo + audit after. Cost and latency per task are vi
 - Vocabulary (from `visi`, D17): feelings `calm · warm · curious · unsure · delighted ·
   startled · angry · deflated · docile · disdainful · neutral`; activities `idle · listening ·
   thinking · speaking · working`; gaze toward the suggested control; motion `hold/over/settle`.
+- **Floating character:** the orb sits over the whole app (fixed, Clippy-style) with its own
+  font (Chakra Petch), WebGL flow shader and glassy popup; clicking opens its dialog with the
+  current TLDR; dragging moves it with inertia/bounce; a strong flick or dropping it in the
+  bottom-center dock hides it. Sounds and haptics are **on by default** (no toggle).
+- **Hide streak:** hidden once → returns slowly in 6 s; hidden again → 36 s (streak persists
+  across auto-returns); hidden a third time → stays hidden until the `Llamar al orbe` handle
+  is clicked or the window regains focus/app reopen after 60 s. Explicit call resets the
+  streak; the streak is stored in `localStorage` (`orbe.orb`).
 - **Guide mode** highlights the suggested control; it never blocks or clicks.
 - **Context indicator:** when the orb reads app state (route, visible entities, selection,
   form, recent events, DOM/a11y), a visible indicator + privacy line says what it read;

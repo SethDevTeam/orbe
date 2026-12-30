@@ -8,7 +8,7 @@ use crate::core::{
     StockMovement, UndoInput,
 };
 use crate::flow::context::ContextRequest;
-use crate::ui::feedback::{Orb, TldrView};
+use crate::ui::feedback::{OrbOverlay, TldrView};
 use crate::ui::qty::{Keypad, Qty};
 use crate::ui::server_fns::{
     apply_stock_adjustment as apply_stock_adjustment_fn,
@@ -42,6 +42,18 @@ pub enum Route {
 /// App chrome — rendered around the matched route (Dioxus `#[layout]`).
 #[component]
 pub fn Shell() -> Element {
+    // Orb state derives from the most recently updated harness task.
+    let tasks = use_resource(|| async { list_tasks_fn().await });
+    let latest_task = match tasks.read().as_ref() {
+        Some(Ok(list)) => list.iter().max_by_key(|t| t.updated_at).cloned(),
+        _ => None,
+    };
+    let orb_state = latest_task
+        .as_ref()
+        .map(|t| orb_state_for_task(t.state, None))
+        .unwrap_or_else(OrbState::idle);
+    let orb_tldr = latest_task.as_ref().map(tldr_from_task);
+
     // Scroll affordance: toggles the page hint and each scrollable list's
     // bottom fade whenever hidden content exists below the fold.
     use_effect(|| {
@@ -105,6 +117,7 @@ pub fn Shell() -> Element {
             hidden: true,
             "↕ Hay más contenido — desliza"
         }
+        OrbOverlay { state: orb_state, tldr: orb_tldr }
     }
 }
 
@@ -305,17 +318,6 @@ pub fn Inventory() -> Element {
         }
     });
     let alerts = use_resource(|| async { list_alerts_fn().await });
-    let tasks = use_resource(|| async { list_tasks_fn().await });
-
-    // Orb state is derived from the most recently updated task (never guessed).
-    let latest_task = match tasks.read().as_ref() {
-        Some(Ok(list)) => list.iter().max_by_key(|t| t.updated_at).cloned(),
-        _ => None,
-    };
-    let orb_state = latest_task
-        .as_ref()
-        .map(|t| orb_state_for_task(t.state, None))
-        .unwrap_or_else(OrbState::idle);
 
     rsx! {
         match alerts.read().as_ref() {
@@ -339,14 +341,6 @@ pub fn Inventory() -> Element {
             _ => rsx! {},
         }
         ContextIndicator { search: query().trim().to_string() }
-        section { class: "o-card o-orb-bar",
-            Orb { state: orb_state }
-            if let Some(task) = latest_task.as_ref() {
-                TldrView { tldr: tldr_from_task(task) }
-            } else {
-                p { class: "o-tldr__headline", "Sin tareas activas · el orbe está en calma" }
-            }
-        }
         section { class: "o-card o-card--fill",
             header { class: "o-card__head",
                 div { class: "o-card__heading",
@@ -447,6 +441,7 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
     let shake = use_signal(|| false);
     let mut keypad_open = use_signal(|| false);
     let mut keypad_buf = use_signal(Keypad::default);
+    let mut keypad_prev = use_signal(|| 1i32);
     let mut reason = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
     let mut receipt = use_signal(|| Option::<Receipt>::None);
@@ -534,7 +529,12 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
                     }
                 }
                 // Three distinct zones: minus · value (opens keypad) · plus.
-                div { class: "o-step", role: "group", "aria-label": "Cantidad",
+                // While the keypad is open this value IS the edited field:
+                // typed digits show here directly and the popup highlights it.
+                div {
+                    class: if *keypad_open.read() { "o-step is-editing" } else { "o-step" },
+                    role: "group",
+                    "aria-label": "Cantidad",
                     StepButton { plus: false, glyph: "−", aria: "Restar", qty, shake }
                     button {
                         r#type: "button",
@@ -543,10 +543,15 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
                         "aria-live": "polite",
                         onclick: move |_| {
                             let cur = *qty.peek();
+                            keypad_prev.set(cur.magnitude());
                             keypad_buf.set(Keypad::with_value(cur.magnitude()));
                             keypad_open.set(true);
                         },
-                        "{qty.read().label()}"
+                        if *keypad_open.read() {
+                            "{keypad_buf.read().display()}"
+                        } else {
+                            "{qty.read().label()}"
+                        }
                     }
                     StepButton { plus: true, glyph: "+", aria: "Sumar", qty, shake }
                 }
@@ -596,7 +601,7 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
             }
         }
         if *keypad_open.read() {
-            KeypadPopup { buf: keypad_buf, qty, open: keypad_open }
+            KeypadPopup { buf: keypad_buf, qty, open: keypad_open, prev: keypad_prev }
         }
     }
 }
@@ -653,10 +658,57 @@ fn StepButton(
 }
 
 #[component]
-fn KeypadPopup(buf: Signal<Keypad>, qty: Signal<Qty>, open: Signal<bool>) -> Element {
+fn KeypadPopup(
+    buf: Signal<Keypad>,
+    qty: Signal<Qty>,
+    open: Signal<bool>,
+    prev: Signal<i32>,
+) -> Element {
     let buf = buf;
     let mut qty = qty;
     let mut open = open;
+
+    // Anchor the popup to the edited field (which is highlighted): below the
+    // field when there is room, otherwise above it. Re-run on resize/scroll.
+    use_effect(|| {
+        spawn(async move {
+            let _ = document::eval(
+                r#"
+                (() => {
+                    const pop = document.querySelector('.o-keypad');
+                    const anchor = document.querySelector('.o-step.is-editing');
+                    if (!pop || !anchor) return;
+                    const place = () => {
+                        const r = anchor.getBoundingClientRect();
+                        const pr = pop.getBoundingClientRect();
+                        const gap = 8, pad = 8;
+                        const below = r.bottom + gap + pr.height <= window.innerHeight - pad;
+                        const top = below ? r.bottom + gap : Math.max(pad, r.top - gap - pr.height);
+                        const left = Math.min(window.innerWidth - pr.width - pad,
+                                              Math.max(pad, r.left + r.width / 2 - pr.width / 2));
+                        pop.style.top = Math.round(top) + 'px';
+                        pop.style.left = Math.round(left) + 'px';
+                        pop.dataset.side = below ? 'below' : 'above';
+                        pop.dataset.anchor = Math.round(r.left + r.width / 2) + ',' + Math.round(below ? r.bottom : r.top);
+                    };
+                    place();
+                    window.addEventListener('resize', place);
+                    window.addEventListener('scroll', place, true);
+                })();
+                "#,
+            )
+            .await;
+        });
+    });
+
+    // Typing edits the same field value live, keeping the current kind/sign.
+    let mut sync_qty = move |b: &Keypad| {
+        let v = b.value();
+        if v >= 1 {
+            let cur = *qty.peek();
+            qty.set(cur.with_magnitude(v));
+        }
+    };
 
     rsx! {
         div {
@@ -665,12 +717,10 @@ fn KeypadPopup(buf: Signal<Keypad>, qty: Signal<Qty>, open: Signal<bool>) -> Ele
             div {
                 class: "o-keypad",
                 role: "dialog",
-                "aria-modal": "true",
-                "aria-label": "Cantidad personalizada",
+                "aria-label": "Teclado de cantidad",
                 onclick: move |e| e.stop_propagation(),
                 header { class: "o-keypad__head",
-                    span { class: "o-keypad__hint", "Cantidad personalizada" }
-                    output { class: "o-keypad__display", "aria-live": "polite", "{buf.read().display()}" }
+                    span { class: "o-keypad__hint", "Cantidad" }
                 }
                 div { class: "o-keypad__grid",
                     for d in [1u8, 2, 3, 4, 5, 6, 7, 8, 9] {
@@ -678,27 +728,51 @@ fn KeypadPopup(buf: Signal<Keypad>, qty: Signal<Qty>, open: Signal<bool>) -> Ele
                             key: "d{d}",
                             r#type: "button",
                             class: "o-keypad__key",
-                            onclick: move |_| { let mut b = buf; b.write().push_digit(d); },
+                            onclick: move |_| {
+                                let mut b = buf;
+                                let mut cur = b.peek().clone();
+                                cur.push_digit(d);
+                                b.set(cur.clone());
+                                sync_qty(&cur);
+                            },
                             "{d}"
                         }
                     }
                     button {
                         r#type: "button",
                         class: "o-keypad__key",
-                        onclick: move |_| { let mut b = buf; b.write().push_thousand(); },
+                        onclick: move |_| {
+                            let mut b = buf;
+                            let mut cur = b.peek().clone();
+                            cur.push_thousand();
+                            b.set(cur.clone());
+                            sync_qty(&cur);
+                        },
                         "000"
                     }
                     button {
                         r#type: "button",
                         class: "o-keypad__key",
-                        onclick: move |_| { let mut b = buf; b.write().push_digit(0); },
+                        onclick: move |_| {
+                            let mut b = buf;
+                            let mut cur = b.peek().clone();
+                            cur.push_digit(0);
+                            b.set(cur.clone());
+                            sync_qty(&cur);
+                        },
                         "0"
                     }
                     button {
                         r#type: "button",
                         class: "o-keypad__key o-keypad__key--muted",
                         "aria-label": "Borrar",
-                        onclick: move |_| { let mut b = buf; b.write().backspace(); },
+                        onclick: move |_| {
+                            let mut b = buf;
+                            let mut cur = b.peek().clone();
+                            cur.backspace();
+                            b.set(cur.clone());
+                            sync_qty(&cur);
+                        },
                         "⌫"
                     }
                 }
@@ -706,7 +780,11 @@ fn KeypadPopup(buf: Signal<Keypad>, qty: Signal<Qty>, open: Signal<bool>) -> Ele
                     button {
                         r#type: "button",
                         class: "o-btn o-btn--ghost",
-                        onclick: move |_| open.set(false),
+                        onclick: move |_| {
+                            let cur = *qty.peek();
+                            qty.set(cur.with_magnitude(*prev.peek()));
+                            open.set(false);
+                        },
                         "Cancelar"
                     }
                     button {

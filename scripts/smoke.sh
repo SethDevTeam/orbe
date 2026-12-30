@@ -247,6 +247,14 @@ curl -s "${AHDR[@]}" -X POST "$ASST/decisions" -H 'Content-Type: application/jso
 c=$(code -X POST "$ASST/decisions" -H 'Content-Type: application/json' -d '{"questions":[]}')
 [[ "$c" == "422" ]] && ok "assistant decision no questions → 422" || fail "decision empty → $c"
 
+# Optional live d1 check when the server was started with ORBE_DECISION_PROVIDER=d1.
+if [[ "${ORBE_DECISION_PROVIDER:-rules}" == "d1" || "${ORBE_DECISION_PROVIDER:-rules}" == "liquid" ]]; then
+    curl -s -X POST "$ASST/decisions" -H 'Content-Type: application/json' \
+        -d '{"questions":[{"type":"choice","id":"intent","prompt":"The shop has low stock on Jabon Rey 300g (6 <= min 8). Should the assistant propose a restock or ignore it?","options":["propose_restock","ignore"]}]}' \
+        | jqp "assert d['used_fallback'] is False and d['response']['model'].startswith('d1') and d['routed'][0]['probability']>0.5" \
+        && ok "assistant decision → live Liquid d1 (no fallback)" || fail "live Liquid d1 decision failed"
+fi
+
 # D16 dirty data: proposals only (never auto-corrected, V14)
 DSKU="dirty-$$"
 curl -s "${AHDR[@]}" -X POST "$REST" -H 'Content-Type: application/json' \

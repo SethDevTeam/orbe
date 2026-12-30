@@ -108,16 +108,23 @@ proposed, `reject` never acts (missing/invalid/low-confidence answers are reject
 |---|---|
 | Port `DecisionModel::decide(DecisionRequest) → DecisionResponse` | `gate/ports.rs` |
 | Rules floor (deterministic keywords/quotes/dates; honest low confidence) | `gate/rules_model.rs` |
-| HTTP adapter (d1.3-ultra, Decider Flash, Ollama, custom API) + env factory | `gate/decision.rs` |
+| HTTP adapters + env factory: **Liquid native d1** (`/decisions/v1/systemone`, questions/state → noul/choice/score/text/date/box, answers+confidence back) and generic contract adapter (Decider Flash, Ollama, custom API) | `gate/decision.rs` |
 | Use case `decide`: validate → primary → fallback rules on error/invalid → route | `flow/decision.rs` |
 | REST `POST /api/v1/assistant/decisions`, server fn `request_decision` | `wire/assistant.rs`, `ui/server_fns.rs` |
 
-Wire contract for any HTTP model: POST `DecisionRequest` JSON (`questions`, optional
-`context`, optional `max_latency_ms`) → `DecisionResponse` JSON (`model`, `answers`,
-`latency_ms`). Environment: `ORBE_DECISION_PROVIDER` = `rules` (default) | `d1` | `decider` |
-`ollama` | `custom`; `ORBE_DECISION_ENDPOINT` (required for non-rules); `ORBE_DECISION_API_KEY`
-(bearer, optional); `ORBE_DECISION_MODEL` (name label). Missing endpoint or adapter error
-falls back to the rules floor, never fails startup.
+Liquid hosted d1 (`ORBE_DECISION_PROVIDER=d1` or `liquid`): native calls to
+`https://api.liquid.ai/decisions/v1/systemone` with enum model `d1.3-ultra`/`d1.3`, bearer key
+from `ORBE_DECISION_API_KEY` or `LIQUID_API_KEY`, `state` = the redacted D14 `AppContext` JSON,
+`questions` = typed object (`noul`/`choice`/`score`/`text`/`date`/`box`); Liquid answers are
+mapped back to calibrated `AnswerValue`s (`confidence` → probability, score index → numeric
+range). `ORBE_DECISION_ENDPOINT` overrides the URL. Verified live: captured inventory context
+(A005 low stock) → `propose_restock` auto 0.854, `needs_attention` auto 0.893.
+
+Generic HTTP contract (Decider Flash, Ollama, custom API): POST `DecisionRequest` JSON
+(`questions`, optional `context`, `max_latency_ms`) → `DecisionResponse` JSON (`model`,
+`answers`, `latency_ms`), endpoint required. Environment: `ORBE_DECISION_PROVIDER` = `rules`
+(default) | `d1` | `decider` | `ollama` | `custom`; `ORBE_DECISION_API_KEY`; `ORBE_DECISION_MODEL`.
+Missing key/endpoint or adapter error falls back to the rules floor, never fails startup.
 
 ## Feedback: orb + TLDR (D17/D18, SPEC C22)
 

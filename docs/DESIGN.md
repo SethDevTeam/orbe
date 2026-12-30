@@ -92,11 +92,29 @@ All motion runs on **springs**, so it can be interrupted and looks the same at a
 Its size encodes urgency only through the halo, never through scale alone.
 
 **Implementation (P1):** `core/feedback.rs` maps the harness task state deterministically to
-`OrbState` (feeling + activity + message + progress flag); `ui/feedback.rs` renders
-`.o-orb--<feeling>` / `.o-orb--<activity>` with the core gradient, `.o-orb__ring` while working
-or checking, and an always-on `aria-live` message. Sound + haptic are an opt-in checkbox
-(default off) triggered by `navigator.vibrate` + a short Web Audio tone. Motion respects
-`prefers-reduced-motion` via the global reduced-motion rule.
+`OrbState` (feeling + activity + message + progress flag). `ui/feedback.rs` renders the orb as
+a **floating character over the app** (Clippy-style, fixed overlay, `pointer-events: none` on
+the root, interactive bubble + handle only):
+
+- **Shader:** a WebGL fragment shader (`#o-orb-shader`, noise/flow, purple→teal→stardust,
+  constant slow drift, subtle) inside the 64 px bubble; CSS gradient fallback if WebGL is
+  unavailable; frozen frame under `prefers-reduced-motion`.
+- **Own identity:** own font `--o-font-orb` = **Chakra Petch** (OFL, self-hosted), own glassy
+  dark popup (`.o-orb-popup`) with arrow, headline, steps and meta — deliberately distinct
+  from the underlying UI. Clicking the orb toggles its popup; an outside click closes it.
+- **Sound + haptics on by default** (no toggle): short Web Audio tones by state
+  (660 Hz neutral, 880 Hz `Listo`, 440 Hz `Necesita tu decisión`) and `navigator.vibrate`
+  (15 ms, 30 ms for decisions), unlocked on the first pointer gesture.
+- **Drag physics (BubbleStatus-inspired):** pointer drag with 4 px threshold, inertia with
+  friction 0.92, edge bounce restitution 0.35, edge snap 24 px; a click (< 6 px, < 300 ms)
+  opens the popup. Strong flick (> 1600 px/s) or dropping into the bottom-center dock band
+  (120 px tall × 480 px wide) hides the orb.
+- **Hide streak (`core/orb.rs`):** 1st hide returns slowly in **6 s** (< 10 s); 2nd hide
+  stays hidden **36 s** (6 s + 30 s extra; the streak survives auto-returns); 3rd+ hide is
+  **locked** — it only returns on an explicit call (`Llamar al orbe` handle) or a
+  focus/app-reopen after **≥ 60 s**. A slow return animation (~1.8 s) glides it back to the
+  default corner. Streak persists in `localStorage` (`orbe.orb`).
+- `aria-live` message always announced (`#o-orb-live`).
 
 ## 5. Typography
 
@@ -108,7 +126,8 @@ latin + latin-ext; licenses in `public/fonts/`):
 | `--o-font-display` | DM Sans (fallback `system-ui`) | Google Fonts, OFL | headings, brand, buttons, stepper signs |
 | `--o-font-body` | **Atkinson Hyperlegible** | Braille Institute, OFL | short relevant data, user input (`input`, search, reason), labels, TLDR headline |
 | `--o-font-data` | **Iosvmata** | N-R-K/Iosvmata, OFL (Iosevka-derived) | figures with `tabular-nums`: stock, prices, quantities, SKUs, keypad, codes |
-| `--o-font-condensed` | **Pragmasevka** | shytikov/pragmasevka, OFL (Iosevka-derived) | dense structure: tables, product lists/descriptions, card meta, badges, TLDR steps/evidence, orb message/status, scroll hints |
+| `--o-font-condensed` | **Pragmasevka** | shytikov/pragmasevka, OFL (Iosevka-derived) | dense structure: tables, product lists/descriptions, card meta, badges, TLDR steps/evidence, scroll hints |
+| `--o-font-orb` | **Chakra Petch** | Google Fonts (OFL) | the orb's own identity: floating character popups, call handle |
 
 Rules: never set prose or long descriptions in the data face; never set numeric columns in
 the body face (use `tabular-nums` data). `--o-font-mono` is an alias of `--o-font-data`.
@@ -146,7 +165,7 @@ Plain CSS classes, no utility soup (C10).
 | `o-btn` / `o-btn--primary` | actions (min 44 px touch target) |
 | `o-error` | inline, contextual error |
 
-**Shipped in P1** (in addition): `o-orb*`, `o-tldr*`, `o-step`/`o-step__btn`/`o-step__value`,
+**Shipped in P1** (in addition): `o-orb-float`/`o-orb*`/`o-orb-popup*`/`o-orb-call`, `o-tldr*`, `o-step`/`o-step__btn`/`o-step__value`/`is-editing`,
 `o-keypad*`, `o-scroll-wrap`, `o-page-scroll-hint`, `o-context*`, `o-decision*`, `o-badge*`,
 `o-alert-*`, `o-detail__*`, `o-receipt`, `o-btn--ghost`.
 

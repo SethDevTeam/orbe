@@ -16,6 +16,7 @@ pub mod dirty;
 pub mod feedback;
 pub mod home;
 pub mod movement;
+pub mod orb;
 pub mod product;
 pub mod supplier;
 
@@ -47,6 +48,10 @@ pub use home::{
     DecisionOption, DecisionPackage, DecisionStatus, NewDecisionPackage, ResolveDecision,
 };
 pub use movement::{MovementKind, NewMovement, StockMovement};
+pub use orb::{
+    OrbHide, CLICK_MAX_DIST, DRAG_THRESHOLD, FLICK_HIDE_PX_S, HIDE_EXTRA_SECS, HIDE_LOCK_SECS,
+    HIDE_RETURN_SECS,
+};
 pub use product::{NewProduct, Product};
 pub use supplier::{NewSupplier, Supplier};
 

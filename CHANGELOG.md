@@ -10,6 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Keypad is now a transformation of the qty field: the field itself becomes the edited value
+  (`is-editing` highlight, live digits, no duplicate popup display); the compact popup is an
+  anchored popover that renders below the field or flips above it near the bottom edge and
+  adapts on resize/scroll; Cancelar restores the previous magnitude.
+- Orb is now a floating character over the app (Clippy-style) in its own font **Chakra Petch**
+  with its own glassy popup and a WebGL flow shader; click opens the TLDR popup, drag uses
+  BubbleStatus-style inertia/bounce, strong flick or bottom-center dock hides it; hide streak
+  6 s → 36 s → locked until `Llamar al orbe` or focus/app reopen after 60 s (`core/orb.rs`);
+  sounds + haptics now on by default with no toggle.
+- Liquid hosted d1 adapter (`ORBE_DECISION_PROVIDER=d1`): native
+  `/decisions/v1/systemone` translation of typed questions + redacted app context to
+  Liquid `state`/`questions`, mapping calibrated answers back; verified live with d1.3-ultra
+  on captured inventory context (`propose_restock` 0.854, `needs_attention` 0.893).
 - Typography system: added self-hosted subset woff2 **Iosvmata** (`--o-font-data`, figures/
   codes/keypad) and **Pragmasevka** (`--o-font-condensed`, lists/tables/descriptions/meta),
   OFL licenses in `public/fonts/`; Atkinson Hyperlegible stays for short relevant data and
