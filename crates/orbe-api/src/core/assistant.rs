@@ -182,6 +182,9 @@ pub struct Receipt {
     pub undo: UndoHandle,
     pub rolled_back: bool,
     pub rolled_back_at: Option<DateTime<Utc>>,
+    /// Wall time of the applied operation in ms (cost/latency visible, D18).
+    #[serde(default)]
+    pub latency_ms: u64,
 }
 
 /// One row of the module audit trail.

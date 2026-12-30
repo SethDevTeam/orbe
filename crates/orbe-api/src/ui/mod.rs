@@ -4,6 +4,7 @@
 //! calls into `crate::flow::*`. The FE never imports `crate::gate`.
 
 pub mod app;
+pub mod feedback;
 pub mod inventory;
 pub mod qty;
 pub mod server_fns;

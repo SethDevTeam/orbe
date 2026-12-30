@@ -69,7 +69,7 @@ The orb and the glass panels share one material: **transparent crystal**.
 Glass on glass muddies; use `--o-surface` for dense text blocks and reserve glass for the orb,
 panels and overlays.
 
-## 4. The orb 🔮 (planned — P1)
+## 4. The orb 🔮 (implemented — P1 `ui/feedback.rs` + `.o-orb*` CSS)
 
 The orb is a character with a state machine. It is never decorative.
 
@@ -90,6 +90,13 @@ All motion runs on **springs**, so it can be interrupted and looks the same at a
 
 **Rules:** the orb never blocks the content; it yields (shrinks to a corner) when the user works.
 Its size encodes urgency only through the halo, never through scale alone.
+
+**Implementation (P1):** `core/feedback.rs` maps the harness task state deterministically to
+`OrbState` (feeling + activity + message + progress flag); `ui/feedback.rs` renders
+`.o-orb--<feeling>` / `.o-orb--<activity>` with the core gradient, `.o-orb__ring` while working
+or checking, and an always-on `aria-live` message. Sound + haptic are an opt-in checkbox
+(default off) triggered by `navigator.vibrate` + a short Web Audio tone. Motion respects
+`prefers-reduced-motion` via the global reduced-motion rule.
 
 ## 5. Typography
 

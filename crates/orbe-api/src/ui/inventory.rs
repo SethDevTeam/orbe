@@ -2,15 +2,21 @@
 
 use dioxus::prelude::*;
 
-use crate::core::{AppContext, DomNode, MovementKind, NewProduct, Product, StockMovement};
+use crate::core::{
+    orb_state_for_task, tldr_from_receipt, tldr_from_task, AdjustStockInput, AppContext, DomNode,
+    MovementKind, NewProduct, OrbState, Product, Receipt, StockMovement, UndoInput,
+};
 use crate::flow::context::ContextRequest;
+use crate::ui::feedback::{Orb, TldrView};
 use crate::ui::qty::{Keypad, Qty};
 use crate::ui::server_fns::{
-    adjust_stock as adjust_stock_fn, capture_app_context as capture_app_context_fn,
-    create_product as create_product_fn, get_product as get_product_fn,
-    list_alerts as list_alerts_fn, list_categories as list_categories_fn,
-    list_movements as list_movements_fn, list_products as list_products_fn,
-    list_suppliers as list_suppliers_fn,
+    apply_stock_adjustment as apply_stock_adjustment_fn,
+    capture_app_context as capture_app_context_fn, create_product as create_product_fn,
+    get_product as get_product_fn, list_alerts as list_alerts_fn,
+    list_categories as list_categories_fn, list_movements as list_movements_fn,
+    list_products as list_products_fn, list_suppliers as list_suppliers_fn,
+    list_tasks as list_tasks_fn, new_idempotency_key as new_key_fn,
+    undo_receipt as undo_receipt_fn,
 };
 
 type ProductsResource = Resource<Result<Vec<Product>, ServerFnError>>;
@@ -68,6 +74,17 @@ pub fn Inventory() -> Element {
         }
     });
     let alerts = use_resource(|| async { list_alerts_fn().await });
+    let tasks = use_resource(|| async { list_tasks_fn().await });
+
+    // Orb state is derived from the most recently updated task (never guessed).
+    let latest_task = match tasks.read().as_ref() {
+        Some(Ok(list)) => list.iter().max_by_key(|t| t.updated_at).cloned(),
+        _ => None,
+    };
+    let orb_state = latest_task
+        .as_ref()
+        .map(|t| orb_state_for_task(t.state, None))
+        .unwrap_or_else(OrbState::idle);
 
     rsx! {
         match alerts.read().as_ref() {
@@ -91,6 +108,14 @@ pub fn Inventory() -> Element {
             _ => rsx! {},
         }
         ContextIndicator { search: query().trim().to_string() }
+        section { class: "o-card o-orb-bar",
+            Orb { state: orb_state }
+            if let Some(task) = latest_task.as_ref() {
+                TldrView { tldr: tldr_from_task(task) }
+            } else {
+                p { class: "o-tldr__headline", "Sin tareas activas · el orbe está en calma" }
+            }
+        }
         section { class: "o-card o-card--fill",
             header { class: "o-card__head",
                 div { class: "o-card__heading",
@@ -191,6 +216,7 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
     let keypad_buf = use_signal(Keypad::default);
     let mut reason = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
+    let mut receipt = use_signal(|| Option::<Receipt>::None);
 
     let pid = product.id.clone();
 
@@ -220,11 +246,34 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
                     let r = reason.read().clone();
                     let pid2 = pid.clone();
                     async move {
-                        match adjust_stock_fn(pid2, cur.kind(), cur.delta(), r).await {
-                            Ok(_) => {
+                        // Harness path: idempotency key + receipt (undo/audit, D18).
+                        let key = match new_key_fn().await {
+                            Ok(k) => k,
+                            Err(e) => {
+                                error.set(Some(e.to_string()));
+                                return;
+                            }
+                        };
+                        let input = AdjustStockInput {
+                            idempotency_key: key,
+                            actor: "ui".into(),
+                            task_id: None,
+                            product_id: pid2,
+                            kind: cur.kind(),
+                            qty: cur.delta(),
+                            reason: if r.trim().is_empty() {
+                                "ajuste UI".into()
+                            } else {
+                                r
+                            },
+                            dry_run: false,
+                        };
+                        match apply_stock_adjustment_fn(input).await {
+                            Ok(rcpt) => {
                                 qty.set(Qty::initial());
                                 reason.set(String::new());
                                 error.set(None);
+                                receipt.set(Some(rcpt));
                                 let mut res = reload;
                                 res.restart();
                             }
@@ -266,6 +315,39 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
             }
             if let Some(err) = error.read().as_ref() {
                 p { class: "o-error", "{err}" }
+            }
+            if let Some(rcpt) = receipt.read().clone() {
+                div { class: "o-receipt",
+                    TldrView { tldr: tldr_from_receipt(&rcpt) }
+                    if !rcpt.rolled_back && !rcpt.dry_run {
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            onclick: move |_| {
+                                let rid = rcpt.id.clone();
+                                async move {
+                                    match undo_receipt_fn(
+                                        rid,
+                                        UndoInput {
+                                            actor: "ui".into(),
+                                            reason: "deshacer desde UI".into(),
+                                        },
+                                    )
+                                    .await
+                                    {
+                                        Ok(undone) => {
+                                            receipt.set(Some(undone));
+                                            let mut res = reload;
+                                            res.restart();
+                                        }
+                                        Err(e) => error.set(Some(e.to_string())),
+                                    }
+                                }
+                            },
+                            "Deshacer"
+                        }
+                    }
+                }
             }
         }
         if *keypad_open.read() {

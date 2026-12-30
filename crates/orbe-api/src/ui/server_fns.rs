@@ -307,6 +307,12 @@ pub async fn list_audits() -> Result<Vec<AuditEntry>, ServerFnError> {
         .map_err(map_err)
 }
 
+/// Fresh idempotency key for UI-initiated harness mutations.
+#[get("/api/assistant/new-key")]
+pub async fn new_idempotency_key() -> Result<String, ServerFnError> {
+    Ok(crate::core::new_id("ui"))
+}
+
 #[post("/api/assistant/decisions")]
 pub async fn request_decision(req: DecisionRequest) -> Result<DecisionOutcome, ServerFnError> {
     let rt = runtime().await?;

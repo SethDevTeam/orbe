@@ -119,6 +119,22 @@ Wire contract for any HTTP model: POST `DecisionRequest` JSON (`questions`, opti
 (bearer, optional); `ORBE_DECISION_MODEL` (name label). Missing endpoint or adapter error
 falls back to the rules floor, never fails startup.
 
+## Feedback: orb + TLDR (D17/D18, SPEC C22)
+
+`core/feedback.rs` holds the orb vocabulary (11 feelings, 5 activities) and the
+deterministic mapping `TaskState → OrbState` (`Working`: calm/working + progress;
+`Checking`: curious/thinking + progress; `Ready`: delighted/idle; `NeedsDecision`:
+unsure/listening), plus the fixed-order `Tldr` response: one-line headline + action,
+expandable steps/evidence, then confidence band, latency (`Receipt.latency_ms`) and cost
+label. `tldr_from_receipt` derives the stock delta headline and the undo action (applied vs
+dry-run vs rolled back); `tldr_from_task` derives task state + split warning.
+
+UI: `ui/feedback.rs` renders `Orb` (CSS core + progress ring + always-on `aria-live`;
+sound + haptic opt-in, default off) and `TldrView`. The inventory page derives the orb from
+the latest harness task; product stock adjustments call the harness
+(`apply_stock_adjustment` with a server-generated idempotency key) and render the receipt
+TLDR with an inline **Deshacer** button (`undo_receipt`).
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in

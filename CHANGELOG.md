@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Orb + TLDR feedback / D17-D18 (C22): `core/feedback.rs` (11 feelings × 5 activities,
+  `orb_state_for_task`, `confidence_label`, `Tldr`, `tldr_from_receipt`, `tldr_from_task`),
+  `Receipt.latency_ms`, `ui/feedback.rs` (`Orb` with CSS core, progress ring, always-on
+  `aria-live`, opt-in sound + haptic default off; `TldrView` with expandable steps and
+  confidence/latency/cost badges), `.o-orb*`/`.o-tldr*` styles. Inventory page shows the orb
+  from the latest harness task; product stock adjustments now go through the harness
+  (`apply_stock_adjustment` + server-generated idempotency key) and render the receipt TLDR
+  with an inline **Deshacer** button (`undo_receipt`).
 - Pluggable decision model / D15 (C24): typed questions (`null`/`choice`/`score`/`text`/
   `date`/`span`/`box`) with calibrated probabilities and threshold routing
   (`auto=0.85`, `confirm=0.60`, else `reject`; missing/invalid answers rejected) in

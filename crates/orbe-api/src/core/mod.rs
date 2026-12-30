@@ -12,6 +12,7 @@ pub mod assistant;
 pub mod category;
 pub mod context;
 pub mod decision;
+pub mod feedback;
 pub mod movement;
 pub mod product;
 pub mod supplier;
@@ -30,6 +31,10 @@ pub use context::{
 pub use decision::{
     route, Answer, AnswerValue, ConfidenceBand, DecisionError, DecisionRequest, DecisionResponse,
     Question, RoutedAnswer, Thresholds, DEFAULT_AUTO_THRESHOLD, DEFAULT_CONFIRM_THRESHOLD,
+};
+pub use feedback::{
+    confidence_label, orb_state_for_task, tldr_from_receipt, tldr_from_task, OrbActivity, OrbFeel,
+    OrbState, Tldr,
 };
 pub use movement::{MovementKind, NewMovement, StockMovement};
 pub use product::{NewProduct, Product};

@@ -66,7 +66,8 @@ pub async fn apply_stock_adjustment(
         return Ok(existing);
     }
 
-    let now = clock.now();
+    let started = clock.now();
+    let now = started;
     let current = products.get(&input.product_id).await?;
     if current.stock + input.qty < 0 {
         return Err(crate::core::DomainError::NegativeStock.into());
@@ -80,6 +81,7 @@ pub async fn apply_stock_adjustment(
             current.stock + input.qty,
             None,
             true,
+            0,
         ));
     }
 
@@ -98,7 +100,7 @@ pub async fn apply_stock_adjustment(
         return Err(FlowError::Conflict(format!("{resource} is leased")));
     }
 
-    let result = apply_leased(products, store, &input, now, current.stock).await;
+    let result = apply_leased(products, store, clock, &input, now, current.stock, started).await;
     let _ = store.release_lease(&resource, &holder).await;
     result
 }
@@ -106,9 +108,11 @@ pub async fn apply_stock_adjustment(
 async fn apply_leased(
     products: &dyn ProductRepo,
     store: &dyn HarnessStore,
+    clock: &dyn Clock,
     input: &AdjustStockInput,
     now: DateTime<Utc>,
     before: i32,
+    started: DateTime<Utc>,
 ) -> Result<Receipt, FlowError> {
     let reason = input.reason.trim();
     let applied = products
@@ -157,7 +161,16 @@ async fn apply_leased(
         )));
     }
 
-    let mut receipt = build_receipt(input, now, before, expected, Some(&movement.id), false);
+    let latency_ms = (clock.now() - started).num_milliseconds().max(0) as u64;
+    let mut receipt = build_receipt(
+        input,
+        now,
+        before,
+        expected,
+        Some(&movement.id),
+        false,
+        latency_ms,
+    );
     // Link the event subject to the movement id (build_receipt uses a placeholder
     // for the dry-run path where no movement exists).
     if let Some(ev) = receipt.events.first_mut() {
@@ -212,6 +225,7 @@ fn build_receipt(
     after: i32,
     movement_id: Option<&str>,
     dry_run: bool,
+    latency_ms: u64,
 ) -> Receipt {
     let receipt_id = new_id("rcpt");
     let undo = UndoHandle {
@@ -251,6 +265,7 @@ fn build_receipt(
         undo,
         rolled_back: false,
         rolled_back_at: None,
+        latency_ms,
     }
 }
 
