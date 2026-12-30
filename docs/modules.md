@@ -158,5 +158,9 @@ Agents are first-class users. Every module op is reachable through:
   endpoints — fuzzy filter (`/`), preview pane, batch marks (`space`), batch stock adjust
   (`a`: kind → qty → dry-run preview → confirm `y`), command palette (`:`), output panel.
   Same auth env as the CLI (`ORBE_URL`, `ORBE_PASSWORD`).
+- **Admin/backup** (P4): `GET /api/v1/admin/backup` returns an `orbe-backup` v1 envelope
+  (format, version, created_at, backend, base64 dump); `POST /api/v1/admin/restore` validates
+  the envelope, probes the dump and replaces the store. CLI: `orbe backup [--json]`,
+  `orbe restore <file>`. Same auth as the rest of `/api/*`.
 - Auth: `ORBE_URL` + `ORBE_PASSWORD` (test-grade P1). Scoped MCP/API tokens per entity/tenant
   arrive with hosting (P4).

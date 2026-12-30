@@ -7,6 +7,7 @@
 //! (Dioxus), not here.
 
 pub mod assistant;
+pub mod backup;
 pub mod catalog;
 pub mod context;
 pub mod decision;

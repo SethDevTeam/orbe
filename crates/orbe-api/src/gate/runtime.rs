@@ -9,11 +9,11 @@ use surrealdb::Surreal;
 
 use super::hex::HexTranscriber;
 use super::memory::MemoryTaskTracker;
-use super::ports::{DecisionModel, TaskTracker};
+use super::ports::{BackupStore, DecisionModel, TaskTracker};
 use super::rules_model::RulesDecisionModel;
 use super::surreal::{
-    open, SurrealCategoryRepo, SurrealHarnessStore, SurrealMovementLog, SurrealProductImageRepo,
-    SurrealProductRepo, SurrealSupplierRepo,
+    open, SurrealBackupStore, SurrealCategoryRepo, SurrealHarnessStore, SurrealMovementLog,
+    SurrealProductImageRepo, SurrealProductRepo, SurrealSupplierRepo,
 };
 use super::tracker::BrTaskTracker;
 use crate::core::{AppContext, ContextCache, StockMovement, CONTEXT_TTL_SECS};
@@ -39,6 +39,8 @@ pub struct Runtime {
     pub hex: HexTranscriber,
     /// D14 snapshot cache: fresh for `CONTEXT_TTL_SECS`, invalidated on any mutation.
     context_cache: Arc<Mutex<ContextCache>>,
+    /// P4 operational backup/restore adapter (swappable per backend).
+    pub backup: Arc<dyn BackupStore>,
     pub db: Arc<Surreal<Db>>,
 }
 
@@ -88,6 +90,7 @@ impl Runtime {
         let suppliers = Arc::new(SurrealSupplierRepo::new(db.clone()));
         let harness = Arc::new(SurrealHarnessStore::new(db.clone()));
         let images = Arc::new(SurrealProductImageRepo::new(db.clone()));
+        let backup: Arc<dyn BackupStore> = Arc::new(SurrealBackupStore::new(db.clone()));
         let tracker: Arc<dyn TaskTracker> =
             if std::env::var("ORBE_TASK_QUEUE").is_ok_and(|v| v == "br") {
                 Arc::new(BrTaskTracker)
@@ -108,6 +111,7 @@ impl Runtime {
             decision_fallback,
             hex: HexTranscriber::from_env(),
             context_cache: Arc::new(Mutex::new(ContextCache::new())),
+            backup,
             db,
         }
     }

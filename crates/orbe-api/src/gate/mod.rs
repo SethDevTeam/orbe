@@ -29,8 +29,8 @@ pub mod runtime;
 pub mod tracker;
 
 pub use ports::{
-    CategoryRepo, Clock, DecisionModel, HarnessStore, MovementLog, ProductImageRepo, ProductRepo,
-    RepoError, StoredImage, SupplierRepo, SystemClock, TaskTracker,
+    BackupStore, CategoryRepo, Clock, DecisionModel, HarnessStore, MovementLog, ProductImageRepo,
+    ProductRepo, RepoError, StoredImage, SupplierRepo, SystemClock, TaskTracker,
 };
 pub use rules_model::RulesDecisionModel;
 

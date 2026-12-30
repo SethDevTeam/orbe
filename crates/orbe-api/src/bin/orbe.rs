@@ -51,6 +51,10 @@ mod cli {
         Schema,
         Mcp,
         Tui,
+        Backup,
+        Restore {
+            file: String,
+        },
         Help,
     }
 
@@ -79,6 +83,8 @@ mod cli {
             [c] if c == "schema" => Cmd::Schema,
             [c] if c == "mcp" => Cmd::Mcp,
             [c] if c == "tui" => Cmd::Tui,
+            [c] if c == "backup" => Cmd::Backup,
+            [c, file] if c == "restore" => Cmd::Restore { file: file.clone() },
             [c, tail @ ..] if c == "adjust" => {
                 let mut product = None;
                 let mut kind = None;
@@ -230,6 +236,8 @@ orbe — CLI over the Orbe module contract (same ops as UI/API)
   orbe schema [--json]                machine-readable contract (entities, tools, REST)
   orbe mcp                            MCP server over stdio (JSON-RPC 2.0, tools)
   orbe tui                            ratatui TUI: filter, preview, batch adjust, palette
+  orbe backup [--json]                GET  /api/v1/admin/backup (portable envelope)
+  orbe restore <file> [--json]        POST /api/v1/admin/restore (replace from backup)
 Environment: ORBE_URL (default http://localhost:8080)";
 
     pub(crate) async fn request(
@@ -386,7 +394,9 @@ Environment: ORBE_URL (default http://localhost:8080)";
                 {"name":"ask","args":["<prompt> <option>..."],"rest":"POST /api/v1/assistant/decisions"},
                 {"name":"schema","args":[],"rest":null},
                 {"name":"mcp","args":[],"rest":null},
-                {"name":"tui","args":[],"rest":null}
+                {"name":"tui","args":[],"rest":null},
+                {"name":"backup","args":[],"rest":"GET /api/v1/admin/backup"},
+                {"name":"restore","args":["<file>"],"rest":"POST /api/v1/admin/restore"}
             ],
             "tools": tools_schema()
         })
@@ -652,6 +662,20 @@ Environment: ORBE_URL (default http://localhost:8080)";
                     r["answer"]
                 )
             }
+            Cmd::Backup => format!(
+                "backup format={} version={} backend={} created_at={} b64_bytes={}",
+                v["format"].as_str().unwrap_or("?"),
+                v["version"],
+                v["backend"].as_str().unwrap_or("?"),
+                v["created_at"].as_str().unwrap_or("?"),
+                v["data"].as_str().map(|s| s.len()).unwrap_or(0)
+            ),
+            Cmd::Restore { .. } => format!(
+                "restored format={} version={} bytes={}",
+                v["format"].as_str().unwrap_or("?"),
+                v["version"],
+                v["bytes"]
+            ),
             Cmd::Schema | Cmd::Mcp | Cmd::Tui | Cmd::Help => String::new(),
         }
     }
@@ -750,6 +774,14 @@ Environment: ORBE_URL (default http://localhost:8080)";
                     })),
                 )
                 .await?
+            }
+            Cmd::Backup => request("GET", "/api/v1/admin/backup", None).await?,
+            Cmd::Restore { file } => {
+                let raw = std::fs::read_to_string(file)
+                    .map_err(|e| format!("cannot read backup `{file}`: {e}"))?;
+                let body: Value =
+                    serde_json::from_str(&raw).map_err(|e| format!("bad backup json: {e}"))?;
+                request("POST", "/api/v1/admin/restore", Some(body)).await?
             }
             Cmd::Tui => unreachable!("tui loops in run()"),
         };
@@ -862,6 +894,12 @@ Environment: ORBE_URL (default http://localhost:8080)";
             assert!(matches!(parse(&a(&["tui"])).unwrap().0, Cmd::Tui));
             assert!(matches!(parse(&a(&["schema"])).unwrap().0, Cmd::Schema));
             assert!(matches!(parse(&a(&["mcp"])).unwrap().0, Cmd::Mcp));
+            assert!(matches!(parse(&a(&["backup"])).unwrap().0, Cmd::Backup));
+            match parse(&a(&["restore", "snap.json"])).unwrap().0 {
+                Cmd::Restore { file } => assert_eq!(file, "snap.json"),
+                _ => panic!("wrong variant"),
+            }
+            assert!(parse(&a(&["restore"])).is_err());
             assert!(matches!(parse(&[]).unwrap().0, Cmd::Help));
             assert!(parse(&a(&["nope"])).is_err());
             assert!(parse(&a(&["undo"])).is_err());
@@ -884,7 +922,7 @@ Environment: ORBE_URL (default http://localhost:8080)";
                 .collect();
             for want in [
                 "products", "alerts", "adjust", "undo", "tasks", "task", "dirty", "context", "ask",
-                "schema", "mcp",
+                "schema", "mcp", "backup", "restore",
             ] {
                 assert!(cmds.contains(&want), "schema missing command {want}");
             }

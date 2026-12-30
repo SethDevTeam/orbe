@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Operational backup/restore (P4): portable `orbe-backup` v1 envelope (format, version,
+  backend, base64 dump) via `flow::backup` + `BackupStore` port; REST
+  `GET /api/v1/admin/backup` and `POST /api/v1/admin/restore` (validated envelope, probe
+  import, exact replace); Surreal native `.surql` dump adapter; CLI `orbe backup [--json]`
+  and `orbe restore <file>`; unit + Surreal round-trip tests and smoke checks.
 - Landing page (P3): `site/` — static, no framework/build/trackers: scroll-guided orb hero,
   interactive reusable "needs your attention" demo (`site/demo.js`), the three questions,
   modules, pilot CTA, ES/EN toggle; self-hosted OFL fonts; `site/README.md` Cloudflare Pages

@@ -374,6 +374,9 @@ if [[ -x "$ORBE_BIN" ]]; then
     ORBE_URL="$BASE" "$ORBE_BIN" schema --json \
         | jq -e '.name=="orbe" and (.commands|map(.name)|index("adjust")!=null) and (.tools|map(.name)|index("adjust_stock")!=null)' >/dev/null \
         && ok "CLI schema --json (commands + tools)" || fail "CLI schema"
+    ORBE_URL="$BASE" "$ORBE_BIN" backup --json \
+        | jqp "assert d['format']=='orbe-backup' and d['version']==1 and len(d['data'])>0" \
+        && ok "CLI backup --json → envelope" || fail "CLI backup"
     MCP=$(printf '%s\n%s\n%s\n' \
         '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
         '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
@@ -389,6 +392,33 @@ if [[ -x "$ORBE_BIN" ]]; then
 else
     echo "  (CLI binary not built — skipped)"
 fi
+
+# ── P4 admin: backup / restore ───────────────────────────────────────────────
+BK="$(mktemp)"
+trap 'rm -f "$BK"; cleanup' EXIT
+SNAPSKU="bk-snap-$$"
+c=$(code -X POST "$REST" -H 'Content-Type: application/json' \
+    -d '{"sku":"'"$SNAPSKU"'","name":"In backup","price_cents":100,"stock":2,"min_stock":0}')
+[[ "$c" == "201" ]] && ok "admin: snapshot marker product → 201" || fail "admin snapshot marker → $c"
+c=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/admin/backup")
+[[ "$c" == "401" ]] && ok "admin: backup without auth → 401" || fail "admin backup no auth → $c"
+curl -s "${AHDR[@]}" "$BASE/api/v1/admin/backup" > "$BK"
+jqp "assert d['format']=='orbe-backup' and d['version']==1 and d['backend']=='surreal-mem' and len(d['data'])>0" < "$BK" \
+    && ok "admin: GET /backup → portable envelope" || fail "admin GET backup"
+BKSKU="bk-extra-$$"
+c=$(code -X POST "$REST" -H 'Content-Type: application/json' \
+    -d '{"sku":"'"$BKSKU"'","name":"After backup","price_cents":100,"stock":1,"min_stock":0}')
+[[ "$c" == "201" ]] && ok "admin: create after snapshot → 201" || fail "admin post-snapshot create → $c"
+curl -s "${AHDR[@]}" -X POST "$BASE/api/v1/admin/restore" -H 'Content-Type: application/json' \
+    --data-binary "@$BK" | jqp "assert d['format']=='orbe-backup' and d['version']==1 and d['bytes']>0" \
+    && ok "admin: POST /restore → report" || fail "admin restore"
+c=$(code "$REST/$BKSKU")
+[[ "$c" == "404" ]] && ok "admin: restore replaced post-snapshot data" || fail "admin restore left $BKSKU → $c"
+c=$(code "$REST/$SNAPSKU")
+[[ "$c" == "200" ]] && ok "admin: restore kept snapshot records" || fail "admin restore lost $SNAPSKU → $c"
+c=$(code -X POST "$BASE/api/v1/admin/restore" -H 'Content-Type: application/json' \
+    -d '{"format":"nope","version":1,"created_at":"2026-01-01T00:00:00Z","backend":"surreal-mem","data":""}')
+[[ "$c" == "422" ]] && ok "admin: restore bad envelope → 422" || fail "admin restore bad envelope → $c"
 
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo

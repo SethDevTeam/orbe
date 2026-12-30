@@ -57,6 +57,12 @@ async fn main() {
             "/api/v1/assistant",
             wire::assistant::router(assistant_state),
         )
+        .nest(
+            "/api/v1/admin",
+            wire::admin::router(wire::admin::AdminState {
+                runtime: runtime.clone(),
+            }),
+        )
         .nest("/api/v1/auth", wire::auth::router(auth.clone()))
         .layer(axum::middleware::from_fn_with_state(
             auth.clone(),

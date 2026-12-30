@@ -77,6 +77,18 @@ pub trait MovementLog: Send + Sync {
     async fn list_for_product(&self, product_id: &str) -> Result<Vec<StockMovement>, RepoError>;
 }
 
+/// Operational backup/restore port (P4). The dump bytes are backend-specific;
+/// the flow envelope records format + version + backend name, and the adapter
+/// validates before replacing the live store. Cloud adapters (managed DB
+/// snapshots, object storage) implement this same trait.
+#[async_trait]
+pub trait BackupStore: Send + Sync {
+    fn backend(&self) -> &'static str;
+    async fn export(&self) -> Result<Vec<u8>, RepoError>;
+    /// Validate `bytes` fully, then replace the store with the dump.
+    async fn import(&self, bytes: &[u8]) -> Result<(), RepoError>;
+}
+
 /// Wall-clock abstraction so use cases stay deterministic in tests.
 pub trait Clock: Send + Sync {
     fn now(&self) -> DateTime<Utc>;

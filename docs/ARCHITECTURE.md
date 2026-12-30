@@ -201,6 +201,12 @@ SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
 
 `gate/auth.rs` holds the test-grade credential: one shared password from `ORBE_PASSWORD`
 (default `123`, startup warning), in-memory session tokens (lost on restart), no users/roles.
+`flow::backup` owns the portable `orbe-backup` envelope and validation over the
+`BackupStore` port (P4); `gate/surreal/backup.rs` implements it with SurrealDB `.surql`
+export/import (probe-validated, tables cleared before restore), exposed by
+`wire/admin.rs` (`/api/v1/admin/{backup,restore}`) and the CLI. A cloud adapter can
+implement the same port (managed snapshot/object storage) without touching flow.
+
 `wire/auth.rs` exposes `POST /api/v1/auth/login` (sets HttpOnly `orbe_session` cookie),
 `POST /api/v1/auth/logout` (revokes + clears) and `GET /api/v1/auth/status`; the
 `require_auth` middleware protects every `/api/*` path except `/api/v1/auth/*`, accepting the
