@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leases, idempotency, receipts and undo apply unchanged.
 
 ### Changed
+- Mobile UX: virtual keyboard replaces existing input value on open (numeric clear, text
+  select-all; keypad starts empty); automatic D14 context via `window.OrbeBus` event bus
+  (route/search/focus/selection triggers, debounce+dedupe; "Leer contexto" button removed);
+  product rows with name details popup, compact colored stock pill with hover/tap detail,
+  reason chip truncated to 20 chars opening an enlarged input popup, and portrait layout
+  that keeps names readable; New product with auto-formatted price (`3.500` → `350000`
+  cents), inline ghost labels/symbols, stock+min row, and tap-list / hold-drag option pickers.
 - Orb: 80 % opacity when idle, quickly fades to full opacity on hover/focus/click/drag
   (app) and when active/scrolling/resolved (landing).
 - Plan (P2/P4): flexible, fully modular cloud backend (AWS or equivalent) behind the existing

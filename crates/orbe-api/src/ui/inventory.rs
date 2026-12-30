@@ -3,26 +3,154 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    orb_state_for_task, tldr_from_receipt, tldr_from_task, AdjustStockInput, AppContext,
-    DecisionStatus, DomNode, HelpPrompt, MovementKind, NewProduct, OrbState, Product, Receipt,
-    ResolveDecision, StockMovement, UndoInput,
+    orb_state_for_task, tldr_from_receipt, tldr_from_task, AdjustStockInput, DecisionStatus,
+    HelpPrompt, MovementKind, NewProduct, OrbState, Product, Receipt, ResolveDecision,
+    StockMovement, UndoInput,
 };
-use crate::flow::context::ContextRequest;
 use crate::flow::help::HelpSuggestRequest;
 use crate::ui::feedback::{OrbOverlay, TldrView};
-use crate::ui::qty::{Keypad, Qty};
+use crate::ui::qty::{format_thousands, parse_price_pesos, truncate_text, Keypad, Qty};
 use crate::ui::server_fns::{
     answer_help as answer_help_fn, apply_stock_adjustment as apply_stock_adjustment_fn,
-    capture_app_context as capture_app_context_fn, create_product as create_product_fn,
-    get_product as get_product_fn, home as home_fn, list_alerts as list_alerts_fn,
-    list_categories as list_categories_fn, list_image_ids as list_image_ids_fn,
-    list_movements as list_movements_fn, list_products as list_products_fn,
-    list_suppliers as list_suppliers_fn, list_tasks as list_tasks_fn,
-    new_idempotency_key as new_key_fn, resolve_package as resolve_package_fn,
-    suggest_help as suggest_help_fn, undo_receipt as undo_receipt_fn,
+    create_product as create_product_fn, get_product as get_product_fn, home as home_fn,
+    list_alerts as list_alerts_fn, list_categories as list_categories_fn,
+    list_image_ids as list_image_ids_fn, list_movements as list_movements_fn,
+    list_products as list_products_fn, list_suppliers as list_suppliers_fn,
+    list_tasks as list_tasks_fn, new_idempotency_key as new_key_fn,
+    resolve_package as resolve_package_fn, suggest_help as suggest_help_fn,
+    undo_receipt as undo_receipt_fn,
 };
 
 type ProductsResource = Resource<Result<Vec<Product>, ServerFnError>>;
+
+/// App-wide event bus + input-focus rule + automatic D14 context triggers.
+/// Bound once in the shell; event-driven (debounce 280 ms), never a polling loop.
+const APP_BUS_JS: &str = r#"
+(() => {
+  if (!window.OrbeBus) {
+    const subs = new Map();
+    window.OrbeBus = {
+      on(type, fn) {
+        if (!subs.has(type)) subs.set(type, new Set());
+        subs.get(type).add(fn);
+        return () => window.OrbeBus.off(type, fn);
+      },
+      off(type, fn) { const s = subs.get(type); if (s) s.delete(fn); },
+      emit(type, detail) {
+        const s = subs.get(type);
+        if (s) for (const fn of Array.from(s)) { try { fn(detail); } catch (_) {} }
+      }
+    };
+  }
+  const bus = window.OrbeBus;
+
+  // Opening the virtual keyboard replaces the current value: numeric fields
+  // are cleared (input event so state resets); text fields select-all so the
+  // first keystroke overwrites instead of appending.
+  if (!window.__orbeFocusBound) {
+    window.__orbeFocusBound = true;
+    document.addEventListener('focusin', (e) => {
+      const el = e.target;
+      if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+      if (el.readOnly || el.disabled) return;
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      if (['password', 'checkbox', 'radio', 'search', 'file', 'button', 'submit'].includes(type)) return;
+      if (el.dataset.clearOnFocus === '0') return;
+      const numeric = type === 'number' || /numeric|decimal|tel/.test(el.getAttribute('inputmode') || '');
+      if (numeric) {
+        if (el.value !== '') {
+          el.value = '';
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      } else {
+        try { el.select(); } catch (_) {}
+      }
+    });
+  }
+
+  // Auto app-context capture (D14): route, search and product selection
+  // trigger a debounced, deduplicated snapshot — no manual "Leer contexto".
+  if (!window.__orbeCtxBound) {
+    window.__orbeCtxBound = true;
+    let timer = 0, last = '';
+    const capture = async () => {
+      const path = location.pathname;
+      if (path === '/login') return;
+      const searchEl = document.querySelector('.o-search');
+      const search = searchEl ? searchEl.value.trim() : '';
+      const selEl = document.querySelector('.o-stock-row.is-context-selected');
+      const selection = selEl
+        ? { kind: 'product', id: selEl.dataset.navrow || '', label: selEl.dataset.name || '' }
+        : null;
+      const heading = document.querySelector('main h2');
+      const body = {
+        route: path,
+        search: search || null,
+        selection: selection,
+        dom: { role: 'main', name: heading ? heading.textContent.trim() : 'Orbe', children: [] }
+      };
+      const sig = JSON.stringify(body);
+      if (sig === last) return;
+      last = sig;
+      try {
+        const r = await fetch('/api/v1/assistant/context', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!r.ok) return;
+        const c = await r.json();
+        const el = document.getElementById('o-context-privacy');
+        if (el && c.privacy_line) el.textContent = c.privacy_line;
+        bus.emit('context:captured', c);
+      } catch (_) {}
+    };
+    const trigger = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => bus.emit('context:request'), 280);
+    };
+    bus.on('context:trigger', trigger);
+    bus.on('context:request', capture);
+    window.__orbeContextTrigger = trigger;
+
+    for (const m of ['pushState', 'replaceState']) {
+      const orig = history[m];
+      if (orig && !orig.__orbeWrapped) {
+        const wrapped = function () {
+          const out = orig.apply(this, arguments);
+          window.dispatchEvent(new CustomEvent('orbe:route'));
+          return out;
+        };
+        wrapped.__orbeWrapped = true;
+        history[m] = wrapped;
+      }
+    }
+    window.addEventListener('orbe:route', trigger);
+    window.addEventListener('popstate', trigger);
+
+    document.addEventListener('click', (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const row = t.closest('[data-navrow]');
+      if (row) {
+        document.querySelectorAll('.o-stock-row.is-context-selected')
+          .forEach((r) => r.classList.remove('is-context-selected'));
+        row.classList.add('is-context-selected');
+        trigger();
+      } else if (t.closest('.o-search') || t.closest('input, textarea, select')) {
+        trigger();
+      }
+    }, true);
+    document.addEventListener('input', (e) => {
+      if (e.target && e.target.matches && e.target.matches('.o-search')) trigger();
+    }, true);
+    document.addEventListener('focusin', (e) => {
+      if (e.target && e.target.matches && e.target.matches('input, textarea, select')) trigger();
+    }, true);
+    bus.emit('context:trigger');
+  }
+})();
+"#;
 
 #[derive(Routable, Clone, Debug, PartialEq)]
 pub enum Route {
@@ -74,6 +202,14 @@ pub fn Shell() -> Element {
             }
             sleep_ms(45_000).await;
         }
+    });
+
+    // App bus: focus-replace rule, automatic context triggers, SPA navigation
+    // events. Bound once; everything is event-driven.
+    use_effect(|| {
+        spawn(async move {
+            let _ = document::eval(APP_BUS_JS).await;
+        });
     });
 
     // Scroll affordance: toggles the page hint and each scrollable list's
@@ -520,7 +656,7 @@ pub fn Inventory() -> Element {
             },
             _ => rsx! {},
         }
-        ContextIndicator { search: query().trim().to_string() }
+        ContextIndicator {}
         section { class: "o-card o-card--fill",
             header { class: "o-card__head",
                 div { class: "o-card__heading",
@@ -584,46 +720,20 @@ pub fn Inventory() -> Element {
     }
 }
 
-/// D14 visible indicator: when the orbe reads app state, it says what it read
-/// and shows the privacy line. Visual capture stays off (opt-in only).
+/// D14 context status (automatic): the shell's event bus captures route,
+/// search and selection on triggers; this only shows the privacy line. No
+/// manual button and no background loop.
 #[component]
-fn ContextIndicator(search: String) -> Element {
-    let mut ctx = use_signal(|| Option::<AppContext>::None);
-    let mut busy = use_signal(|| false);
-
+fn ContextIndicator() -> Element {
     rsx! {
-        div { class: "o-context",
-            button {
-                class: "o-btn o-context__read",
-                r#type: "button",
-                "aria-label": "Leer contexto de la app",
-                disabled: busy(),
-                onclick: move |_| {
-                    let search = search.clone();
-                    spawn(async move {
-                        busy.set(true);
-                        let req = ContextRequest {
-                            route: "/inventory".into(),
-                            search: (!search.trim().is_empty()).then(|| search.trim().to_string()),
-                            dom: Some(DomNode {
-                                role: "main".into(),
-                                name: Some("Inventario".into()),
-                                children: vec![],
-                            }),
-                            ..Default::default()
-                        };
-                        if let Ok(c) = capture_app_context_fn(req).await {
-                            ctx.set(Some(c));
-                        }
-                        busy.set(false);
-                    });
-                },
-                if busy() { "Leyendo contexto…" } else { "👁 Leer contexto" }
-            }
-            if let Some(c) = ctx() {
-                p { class: "o-context__privacy", "role": "status", "aria-live": "polite",
-                    "{c.privacy_line}"
-                }
+        div { class: "o-context o-context--auto",
+            span { class: "o-context__dot", "aria-hidden": "true" }
+            p {
+                id: "o-context-privacy",
+                class: "o-context__privacy",
+                role: "status",
+                "aria-live": "polite",
+                "Contexto automático: solo estado de la app (ruta, búsqueda, selección); sin captura de pantalla."
             }
         }
     }
@@ -659,11 +769,39 @@ fn ProductCard(product: Product, reload: ProductsResource, has_image: bool) -> E
     let mut lightbox = use_signal(|| false);
     let mut zoom = use_signal(|| 1.0f64);
     let mut use_orig = use_signal(|| false);
+    let mut details_open = use_signal(|| false);
+    let mut stock_open = use_signal(|| false);
+    let mut reason_open = use_signal(|| false);
+    let mut reason_draft = use_signal(String::new);
 
     let pid = product.id.clone();
+    let stock_detail = if product.is_low_stock() {
+        format!("Stock bajo · {} / mín {}", product.stock, product.min_stock)
+    } else {
+        format!("Stock ok · {} / mín {}", product.stock, product.min_stock)
+    };
+    let category_label = product
+        .category
+        .clone()
+        .unwrap_or_else(|| "Sin categoría".into());
+    let supplier_label = product
+        .supplier
+        .clone()
+        .unwrap_or_else(|| "Sin proveedor".into());
+    let price_label = format!("$ {}", format_thousands(product.price_cents / 100));
+    let reason_full = reason.read().trim().to_string();
+    let reason_label = if reason_full.is_empty() {
+        "✎ razón".to_string()
+    } else {
+        truncate_text(&reason_full, 20)
+    };
 
     rsx! {
-        li { class: "o-card o-card--row o-stock-row", "data-navrow": "{product.id}",
+        li {
+            class: "o-card o-card--row o-stock-row",
+            "data-navrow": "{product.id}",
+            "data-sku": "{product.sku}",
+            "data-name": "{product.name}",
             div { class: "o-card__body",
                 button {
                     r#type: "button",
@@ -687,19 +825,40 @@ fn ProductCard(product: Product, reload: ProductsResource, has_image: bool) -> E
                         }
                     }
                 }
-                Link { to: Route::InventoryDetail { id: product.id.clone() }, class: "o-card__link",
-                    strong { "{product.sku}" }
+                div { class: "o-card__ident",
+                    button {
+                        r#type: "button",
+                        class: "o-name-btn",
+                        title: "{product.name}",
+                        "aria-label": "Detalles de {product.name}",
+                        onclick: move |e| {
+                            e.stop_propagation();
+                            details_open.set(!details_open());
+                        },
+                        "{product.name}"
+                    }
+                    Link { to: Route::InventoryDetail { id: product.id.clone() }, class: "o-card__link o-sku-link",
+                        "{product.sku}"
+                    }
                 }
-                span { class: "o-card__meta", "{product.name}" }
-                span { class: "o-card__meta", "stock={product.stock}" }
-                if product.is_low_stock() {
-                    span { class: "o-badge o-badge--low", "Stock bajo" }
-                }
-                if let Some(cat) = product.category.as_ref() {
-                    span { class: "o-badge", "{cat}" }
-                }
-                if let Some(sup) = product.supplier.as_ref() {
-                    span { class: "o-badge", "{sup}" }
+                button {
+                    r#type: "button",
+                    class: if product.is_low_stock() {
+                        if *stock_open.read() { "o-stock-pill is-low is-open" } else { "o-stock-pill is-low" }
+                    } else if *stock_open.read() {
+                        "o-stock-pill is-ok is-open"
+                    } else {
+                        "o-stock-pill is-ok"
+                    },
+                    "aria-label": "{stock_detail}",
+                    "data-tip": "{stock_detail}",
+                    onclick: move |e| {
+                        e.stop_propagation();
+                        stock_open.set(!stock_open());
+                    },
+                    span { class: "o-stock-pill__sym", "aria-hidden": "true", "▣" }
+                    span { class: "o-stock-pill__num", "{product.stock}" }
+                    span { class: "o-pill-detail", "{stock_detail}" }
                 }
             }
             form {
@@ -780,7 +939,9 @@ fn ProductCard(product: Product, reload: ProductsResource, has_image: bool) -> E
                         onclick: move |_| {
                             let cur = *qty.peek();
                             keypad_prev.set(cur.magnitude());
-                            keypad_buf.set(Keypad::with_value(cur.magnitude()));
+                            // Opening the keypad clears the field: the first
+                            // digit replaces the old qty (5, not 15).
+                            keypad_buf.set(Keypad::default());
                             keypad_open.set(true);
                         },
                         if *keypad_open.read() {
@@ -791,11 +952,17 @@ fn ProductCard(product: Product, reload: ProductsResource, has_image: bool) -> E
                     }
                     StepButton { plus: true, glyph: "+", aria: "Sumar", qty, shake }
                 }
-                input {
-                    placeholder: "razón",
-                    "aria-label": "Razón",
-                    value: "{reason}",
-                    oninput: move |e| reason.set(e.value()),
+                button {
+                    r#type: "button",
+                    class: if reason_full.is_empty() { "o-reason-chip is-empty" } else { "o-reason-chip" },
+                    "aria-label": "Editar razón o detalle",
+                    title: "{reason_full}",
+                    onclick: move |e| {
+                        e.stop_propagation();
+                        reason_draft.set(reason.peek().clone());
+                        reason_open.set(true);
+                    },
+                    "{reason_label}"
                 }
                 button { class: "o-btn", r#type: "submit", "Aplicar" }
             }
@@ -831,6 +998,81 @@ fn ProductCard(product: Product, reload: ProductsResource, has_image: bool) -> E
                                 }
                             },
                             "Deshacer"
+                        }
+                    }
+                }
+            }
+        }
+        if *details_open.read() {
+            div {
+                class: "o-popup-backdrop",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": "Detalles de {product.name}",
+                onclick: move |_| details_open.set(false),
+                div {
+                    class: "o-popup",
+                    onclick: move |e| e.stop_propagation(),
+                    h3 { class: "o-popup__title", "{product.name}" }
+                    dl { class: "o-popup__facts",
+                        div { dt { "SKU" } dd { "{product.sku}" } }
+                        div { dt { "Categoría" } dd { "{category_label}" } }
+                        div { dt { "Proveedor" } dd { "{supplier_label}" } }
+                        div { dt { "Stock" } dd { "{product.stock} / mín {product.min_stock}" } }
+                        div { dt { "Precio" } dd { "{price_label}" } }
+                    }
+                    div { class: "o-popup__actions",
+                        Link {
+                            to: Route::InventoryDetail { id: product.id.clone() },
+                            class: "o-btn o-btn--primary",
+                            onclick: move |_| details_open.set(false),
+                            "Ver producto"
+                        }
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            onclick: move |_| details_open.set(false),
+                            "Cerrar"
+                        }
+                    }
+                }
+            }
+        }
+        if *reason_open.read() {
+            div {
+                class: "o-popup-backdrop",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": "Razón o detalle",
+                onclick: move |_| reason_open.set(false),
+                div {
+                    class: "o-popup o-popup--input",
+                    onclick: move |e| e.stop_propagation(),
+                    h3 { class: "o-popup__title", "Razón o detalle" }
+                    input {
+                        class: "o-popup__input",
+                        r#type: "text",
+                        placeholder: "motivo del ajuste",
+                        "aria-label": "Razón o detalle",
+                        autofocus: true,
+                        value: "{reason_draft}",
+                        oninput: move |e| reason_draft.set(e.value()),
+                    }
+                    div { class: "o-popup__actions",
+                        button {
+                            class: "o-btn o-btn--primary",
+                            r#type: "button",
+                            onclick: move |_| {
+                                reason.set(reason_draft.read().trim().to_string());
+                                reason_open.set(false);
+                            },
+                            "Guardar"
+                        }
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            onclick: move |_| reason_open.set(false),
+                            "Cancelar"
                         }
                     }
                 }
@@ -1294,19 +1536,188 @@ fn kind_sign(k: MovementKind) -> &'static str {
     }
 }
 
+/// Mobile-friendly option picker: tap opens the list; press, hold and drag
+/// (horizontal or vertical) cycles options live; release selects.
+#[component]
+fn OptionPicker(
+    icon: String,
+    label: String,
+    placeholder: String,
+    mut value: Signal<String>,
+    options: Vec<(String, String)>,
+) -> Element {
+    let mut open = use_signal(|| false);
+    let mut pressed = use_signal(|| false);
+    let mut holding = use_signal(|| false);
+    let mut start = use_signal(|| (0.0f64, 0.0f64, 0usize));
+
+    let current_label = options
+        .iter()
+        .find(|(v, _)| *v == value())
+        .map(|(_, l)| l.clone())
+        .unwrap_or_else(|| placeholder.clone());
+
+    let field_class = if *open.read() {
+        "o-picker__field is-open"
+    } else if value().is_empty() {
+        "o-picker__field is-empty"
+    } else {
+        "o-picker__field"
+    };
+
+    rsx! {
+        div { class: "o-field o-field--picker",
+            span { class: "o-field__ghost",
+                span { class: "o-field__sym", "aria-hidden": "true", "{icon}" }
+                "{label}"
+            }
+            button {
+                r#type: "button",
+                class: "{field_class}",
+                "aria-label": "{label}: {current_label}",
+                "aria-haspopup": "listbox",
+                "aria-expanded": if *open.read() { "true" } else { "false" },
+                onpointerdown: {
+                    let opts = options.clone();
+                    let cur = value.peek().clone();
+                    let base = opts.iter().position(|(v, _)| *v == cur).unwrap_or(0);
+                    move |e: Event<PointerData>| {
+                        let c = e.data().coordinates().client();
+                        start.set((c.x, c.y, base));
+                        pressed.set(true);
+                        holding.set(false);
+                        let pressed = pressed;
+                        let mut holding = holding;
+                        spawn(async move {
+                            sleep_ms(200).await;
+                            if *pressed.peek() {
+                                holding.set(true);
+                            }
+                        });
+                    }
+                },
+                onpointermove: {
+                    let opts = options.clone();
+                    let mut value = value;
+                    let mut holding = holding;
+                    move |e: Event<PointerData>| {
+                        if !*pressed.peek() || opts.is_empty() {
+                            return;
+                        }
+                        let c = e.data().coordinates().client();
+                        let (sx, sy, base) = start();
+                        let dx = c.x - sx;
+                        let dy = c.y - sy;
+                        if dx.abs() < 14.0 && dy.abs() < 14.0 && !*holding.peek() {
+                            return;
+                        }
+                        holding.set(true);
+                        let delta = if dx.abs() >= dy.abs() { dx } else { -dy };
+                        let steps = (delta / 30.0).round() as isize;
+                        let idx = (base as isize + steps)
+                            .clamp(0, opts.len() as isize - 1) as usize;
+                        value.set(opts[idx].0.clone());
+                    }
+                },
+                onpointerup: move |_e| {
+                    pressed.set(false);
+                    if *holding.peek() {
+                        holding.set(false);
+                        open.set(false);
+                    } else {
+                        let cur_open = *open.peek();
+                        open.set(!cur_open);
+                    }
+                },
+                onpointercancel: move |_| {
+                    pressed.set(false);
+                    holding.set(false);
+                },
+                span { class: "o-picker__value", "{current_label}" }
+                span { class: "o-picker__hint", "aria-hidden": "true", "↕" }
+            }
+            if *open.read() {
+                div {
+                    class: "o-popup-backdrop",
+                    role: "dialog",
+                    "aria-modal": "true",
+                    "aria-label": "{label}",
+                    onclick: move |_| open.set(false),
+                    div {
+                        class: "o-popup o-popup--options",
+                        onclick: move |e| e.stop_propagation(),
+                        h3 { class: "o-popup__title", "{label}" }
+                        div { class: "o-options", role: "listbox",
+                            for (v, l) in options.iter() {
+                                button {
+                                    key: "{v}",
+                                    r#type: "button",
+                                    role: "option",
+                                    class: if value() == *v { "o-option is-selected" } else { "o-option" },
+                                    "aria-selected": if value() == *v { "true" } else { "false" },
+                                    onclick: {
+                                        let vv = v.clone();
+                                        move |_| {
+                                            value.set(vv.clone());
+                                            open.set(false);
+                                        }
+                                    },
+                                    span { "{l}" }
+                                    if value() == *v {
+                                        span { class: "o-option__check", "aria-hidden": "true", "✓" }
+                                    }
+                                }
+                            }
+                        }
+                        p { class: "o-popup__hint", "Toca una opción o mantén y arrastra para cambiar." }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[component]
 pub fn InventoryNew() -> Element {
     let nav = use_navigator();
     let mut sku = use_signal(String::new);
     let mut name = use_signal(String::new);
-    let mut price = use_signal(|| 0i64);
+    let mut price_cents = use_signal(|| 0i64);
+    let mut price_display = use_signal(String::new);
     let mut stock = use_signal(|| 0i32);
     let mut min_stock = use_signal(|| 0i32);
-    let mut category = use_signal(String::new);
-    let mut supplier = use_signal(String::new);
+    let category = use_signal(String::new);
+    let supplier = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
     let categories = use_resource(|| async { list_categories_fn().await });
     let suppliers = use_resource(|| async { list_suppliers_fn().await });
+
+    let category_options = match categories.read().as_ref() {
+        Some(Ok(list)) => {
+            let mut v = vec![(String::new(), "Sin categoría".to_string())];
+            v.extend(list.iter().map(|c| (c.slug.clone(), c.name.clone())));
+            v
+        }
+        _ => vec![(String::new(), "Sin categoría".to_string())],
+    };
+    let supplier_options = match suppliers.read().as_ref() {
+        Some(Ok(list)) => {
+            let mut v = vec![(String::new(), "Sin proveedor".to_string())];
+            v.extend(list.iter().map(|s| (s.id.clone(), s.name.clone())));
+            v
+        }
+        _ => vec![(String::new(), "Sin proveedor".to_string())],
+    };
+    let stock_display = if *stock.read() == 0 {
+        String::new()
+    } else {
+        stock.read().to_string()
+    };
+    let min_display = if *min_stock.read() == 0 {
+        String::new()
+    } else {
+        min_stock.read().to_string()
+    };
 
     rsx! {
         section { class: "o-card",
@@ -1320,9 +1731,9 @@ pub fn InventoryNew() -> Element {
                         let cat = category.read().clone();
                         let sup = supplier.read().clone();
                         let new = NewProduct {
-                            sku: sku.read().clone(),
-                            name: name.read().clone(),
-                            price_cents: *price.read(),
+                            sku: sku.read().trim().to_string(),
+                            name: name.read().trim().to_string(),
+                            price_cents: *price_cents.read(),
                             stock: *stock.read(),
                             min_stock: *min_stock.read(),
                             category: if cat.is_empty() { None } else { Some(cat) },
@@ -1335,53 +1746,119 @@ pub fn InventoryNew() -> Element {
                             }
                         }
                     },
-                    class: "o-form",
-                    label { "SKU" input { value: "{sku}", oninput: move |e| sku.set(e.value()) } }
-                    label { "Nombre" input { value: "{name}", oninput: move |e| name.set(e.value()) } }
-                    label { "Precio (centavos)" input {
-                        r#type: "number",
-                        min: "0",
-                        value: "{price}",
-                        oninput: move |e| { if let Ok(n) = e.value().parse::<i64>() { price.set(n.max(0)); } }
-                    } }
-                    label { "Stock" input {
-                        r#type: "number",
-                        min: "0",
-                        value: "{stock}",
-                        oninput: move |e| { if let Ok(n) = e.value().parse::<i32>() { stock.set(n.max(0)); } }
-                    } }
-                    label { "Stock mínimo" input {
-                        r#type: "number",
-                        min: "0",
-                        value: "{min_stock}",
-                        oninput: move |e| { if let Ok(n) = e.value().parse::<i32>() { min_stock.set(n.max(0)); } }
-                    } }
-                    label { "Categoría" select {
-                        value: "{category}",
-                        onchange: move |e| category.set(e.value()),
-                        option { value: "", "Sin categoría" }
-                        match categories.read().as_ref() {
-                            Some(Ok(list)) => rsx! {
-                                for c in list {
-                                    option { key: "{c.slug}", value: "{c.slug}", "{c.name}" }
+                    class: "o-form o-form--product",
+                    label { class: "o-field",
+                        span { class: "o-field__ghost",
+                            span { class: "o-field__sym", "aria-hidden": "true", "#" }
+                            "SKU"
+                        }
+                        input {
+                            placeholder: "A001",
+                            autocomplete: "off",
+                            autocapitalize: "characters",
+                            value: "{sku}",
+                            oninput: move |e| sku.set(e.value()),
+                        }
+                    }
+                    label { class: "o-field",
+                        span { class: "o-field__ghost",
+                            span { class: "o-field__sym", "aria-hidden": "true", "Aa" }
+                            "Nombre"
+                        }
+                        input {
+                            placeholder: "Coca-Cola 350ml",
+                            autocomplete: "off",
+                            value: "{name}",
+                            oninput: move |e| name.set(e.value()),
+                        }
+                    }
+                    label { class: "o-field",
+                        span { class: "o-field__ghost",
+                            span { class: "o-field__sym", "aria-hidden": "true", "$" }
+                            "Precio"
+                        }
+                        input {
+                            r#type: "text",
+                            inputmode: "numeric",
+                            placeholder: "0",
+                            title: "Pesos colombianos (se formatea automáticamente)",
+                            "aria-label": "Precio en pesos",
+                            value: "{price_display}",
+                            oninput: move |e| {
+                                let raw = e.value();
+                                let digits: String =
+                                    raw.chars().filter(|c| c.is_ascii_digit()).collect();
+                                if digits.is_empty() {
+                                    price_cents.set(0);
+                                    price_display.set(String::new());
+                                } else {
+                                    let pesos = parse_price_pesos(&digits);
+                                    price_cents.set(pesos.saturating_mul(100));
+                                    price_display.set(format_thousands(pesos));
                                 }
                             },
-                            _ => rsx! {},
                         }
-                    } }
-                    label { "Proveedor" select {
-                        value: "{supplier}",
-                        onchange: move |e| supplier.set(e.value()),
-                        option { value: "", "Sin proveedor" }
-                        match suppliers.read().as_ref() {
-                            Some(Ok(list)) => rsx! {
-                                for s in list {
-                                    option { key: "{s.id}", value: "{s.id}", "{s.name}" }
-                                }
-                            },
-                            _ => rsx! {},
+                    }
+                    div { class: "o-field-row",
+                        label { class: "o-field",
+                            span { class: "o-field__ghost",
+                                span { class: "o-field__sym", "aria-hidden": "true", "▣" }
+                                "Stock"
+                            }
+                            input {
+                                r#type: "text",
+                                inputmode: "numeric",
+                                placeholder: "0",
+                                "aria-label": "Stock",
+                                value: "{stock_display}",
+                                oninput: move |e| {
+                                    let digits: String = e
+                                        .value()
+                                        .chars()
+                                        .filter(|c| c.is_ascii_digit())
+                                        .collect();
+                                    let n = digits.parse::<i32>().unwrap_or(0).max(0);
+                                    stock.set(n.min(1_000_000));
+                                },
+                            }
                         }
-                    } }
+                        label { class: "o-field",
+                            span { class: "o-field__ghost",
+                                span { class: "o-field__sym", "aria-hidden": "true", "⚠" }
+                                "Mín."
+                            }
+                            input {
+                                r#type: "text",
+                                inputmode: "numeric",
+                                placeholder: "0",
+                                "aria-label": "Stock mínimo",
+                                value: "{min_display}",
+                                oninput: move |e| {
+                                    let digits: String = e
+                                        .value()
+                                        .chars()
+                                        .filter(|c| c.is_ascii_digit())
+                                        .collect();
+                                    let n = digits.parse::<i32>().unwrap_or(0).max(0);
+                                    min_stock.set(n.min(1_000_000));
+                                },
+                            }
+                        }
+                    }
+                    OptionPicker {
+                        icon: "◈".to_string(),
+                        label: "Categoría".to_string(),
+                        placeholder: "Sin categoría".to_string(),
+                        value: category,
+                        options: category_options,
+                    }
+                    OptionPicker {
+                        icon: "⌂".to_string(),
+                        label: "Proveedor".to_string(),
+                        placeholder: "Sin proveedor".to_string(),
+                        value: supplier,
+                        options: supplier_options,
+                    }
                     button { class: "o-btn o-btn--primary", r#type: "submit", "Crear" }
                     if let Some(err) = error.read().as_ref() {
                         p { class: "o-error", "{err}" }

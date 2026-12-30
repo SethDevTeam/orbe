@@ -122,6 +122,44 @@ impl Qty {
     }
 }
 
+/// Colombian-style thousands grouping for a positive peso amount: `3500` →
+/// `"3.500"`. Digits are the only input accepted (used by the price field).
+pub fn format_thousands(n: i64) -> String {
+    let digits = n.max(0).to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Parse a formatted price field ("$ 3.500", "3500", "3.500") into pesos.
+pub fn parse_price_pesos(raw: &str) -> i64 {
+    let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return 0;
+    }
+    digits.parse::<i64>().unwrap_or(0).min(999_999_999_999)
+}
+
+/// Truncate list-row text to at most `max` chars (ellipsis included).
+pub fn truncate_text(s: &str, max: usize) -> String {
+    if max == 0 {
+        return String::new();
+    }
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    if max == 1 {
+        return "…".to_string();
+    }
+    let cut: String = s.chars().take(max - 1).collect();
+    format!("{cut}…")
+}
+
 /// Keypad buffer: digits only, max 6 digits / `MAX_MAGNITUDE`, `000` shortcut.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keypad {
@@ -287,6 +325,36 @@ mod tests {
 
         let inc = Qty::initial();
         assert_eq!(inc.with_magnitude(7).delta(), 7);
+    }
+
+    #[test]
+    fn formats_prices_and_truncates_row_text() {
+        assert_eq!(format_thousands(0), "0");
+        assert_eq!(format_thousands(3500), "3.500");
+        assert_eq!(format_thousands(1234567), "1.234.567");
+        assert_eq!(format_thousands(-5), "0");
+        assert_eq!(parse_price_pesos("3.500"), 3500);
+        assert_eq!(parse_price_pesos("$ 1.234.567"), 1234567);
+        assert_eq!(parse_price_pesos("abc"), 0);
+        assert_eq!(truncate_text("corto", 20), "corto");
+        assert_eq!(
+            truncate_text("razón muy larga para fila móvil", 20),
+            "razón muy larga par…"
+        );
+        assert_eq!(
+            truncate_text("123456789012345678901", 20).chars().count(),
+            20
+        );
+    }
+
+    #[test]
+    fn keypad_starts_empty_so_first_digit_replaces() {
+        let k = Keypad::default();
+        assert_eq!(k.display(), "0");
+        assert!(!k.is_applyable());
+        let mut k = Keypad::default();
+        k.push_digit(5);
+        assert_eq!(k.value(), 5, "first digit must not append to previous qty");
     }
 
     #[test]

@@ -203,6 +203,26 @@ Detected anomalies (duplicate, near-duplicate, typo, mixed unit, absurd price) a
 **proposals**: side-by-side current vs proposed, provenance per fact, confirm/ignore; never
 auto-corrected (SPEC C23, V14). Every applied change has an undo handle.
 
+## 12b. Mobile QoL (P4 polish)
+
+- **Inputs on open:** opening the virtual keyboard replaces the current value — numeric fields
+  clear (first digit wins: `1` → type `5` = `5`), text fields select-all; the quantity keypad
+  opens empty (the first digit replaces the previous qty; Cancel restores it).
+- **Event bus + automatic context:** a tiny `window.OrbeBus` (`on/off/emit`) spans the app.
+  D14 context capture is triggered by route changes (history wrappers + popstate), search input,
+  field focus and product row selection, debounced 280 ms and deduplicated; there is **no**
+  "Leer contexto" button and no polling/game-loop. The shell only shows the privacy line.
+- **Product rows:** name button opens a details popup (category/supplier/stock/price + link to
+  detail) — category/supplier pills are no longer shown in the row. Stock is one compact colored
+  pill (`▣ n`: amber = low, teal = ok) whose hover/tap shows "Stock bajo/ok · n / mín m".
+  Reason/detail is a chip truncated to 20 chars that opens an enlarged input popup; portrait
+  rows wrap identity above controls so the product name stays readable.
+- **New product:** price auto-formats Spanish/Colombian style (`3.500`, stored as `350000`
+  cents) while typing; ghost labels with a clear section symbol sit left of each input
+  (`# SKU`, `Aa Nombre`, `$ Precio`, `▣ Stock`, `⚠ Mín.`, `◈ Categoría`, `⌂ Proveedor`);
+  stock and minimum share one row; category/supplier use a picker: tap opens the option list,
+  press-hold-drag cycles options and release selects.
+
 ## 13. Onboarding and TUI
 
 - Onboarding: terminal deck (`docs/decks/onboarding/onboarding.{en,es}.md`) for devs; in-app
