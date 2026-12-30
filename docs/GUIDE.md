@@ -195,14 +195,16 @@ crates/orbe-api/src/
 │   ├── movement.rs  #   MovementKind, StockMovement, NewMovement
 │   └── mod.rs       #   DomainError enum
 ├── flow/            # Use cases. Business logic.
-│   ├── inventory.rs #   create/list/get/update/delete_product, adjust_stock, list_movements
+│   ├── inventory.rs #   create/list/get/update/delete_product, adjust_stock, list_movements,
+│   │                #   low_stock_alerts, search_products
+│   ├── catalog.rs   #   create/list/delete category + supplier
 │   └── mod.rs       #   FlowError
 ├── gate/            # Database adapter (ports pattern)
-│   ├── ports.rs     #   ProductRepo, MovementLog, Clock traits
+│   ├── ports.rs     #   ProductRepo, MovementLog, CategoryRepo, SupplierRepo, Clock traits
 │   ├── runtime.rs   #   Runtime: owns the SurrealDB handle + adapters
-│   └── surreal/     #   connect.rs · repo.rs · log.rs · seed.rs · mod.rs (schema)
+│   └── surreal/     #   connect.rs · repo.rs · log.rs · catalog.rs · seed.rs · mod.rs (schema)
 ├── wire/            # REST API (Axum handlers)
-│   ├── inventory.rs #   GET/POST/PUT/DELETE /api/v1/inventory/products + ApiError
+│   ├── inventory.rs #   /api/v1/inventory/{products,categories,suppliers,alerts} + ApiError
 │   └── mod.rs       #   router()
 └── ui/              # Dioxus app
     ├── app.rs       #   App shell (topbar + router)

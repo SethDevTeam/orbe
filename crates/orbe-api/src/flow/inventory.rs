@@ -25,6 +25,41 @@ pub async fn list_products(repo: &dyn ProductRepo) -> Result<Vec<Product>, FlowE
     Ok(repo.list().await?)
 }
 
+/// Products that need restocking (`stock <= min_stock`), lowest stock first.
+pub async fn low_stock_alerts(repo: &dyn ProductRepo) -> Result<Vec<Product>, FlowError> {
+    let mut alerts: Vec<Product> = repo
+        .list()
+        .await?
+        .into_iter()
+        .filter(Product::is_low_stock)
+        .collect();
+    alerts.sort_by_key(|p| p.stock);
+    Ok(alerts)
+}
+
+/// Case-insensitive filter over SKU, name and category slug. An empty query
+/// returns the full list.
+pub async fn search_products(
+    repo: &dyn ProductRepo,
+    query: &str,
+) -> Result<Vec<Product>, FlowError> {
+    let q = query.trim().to_lowercase();
+    let all = repo.list().await?;
+    if q.is_empty() {
+        return Ok(all);
+    }
+    Ok(all
+        .into_iter()
+        .filter(|p| {
+            p.sku.to_lowercase().contains(&q)
+                || p.name.to_lowercase().contains(&q)
+                || p.category
+                    .as_deref()
+                    .is_some_and(|c| c.to_lowercase().contains(&q))
+        })
+        .collect())
+}
+
 pub async fn get_product(repo: &dyn ProductRepo, id: &str) -> Result<Product, FlowError> {
     Ok(repo.get(id).await?)
 }
@@ -92,6 +127,8 @@ mod tests {
             price_cents: 1000,
             stock,
             min_stock: 0,
+            category: None,
+            supplier: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         }
@@ -116,6 +153,8 @@ mod tests {
             out.name = p.name;
             out.price_cents = p.price_cents;
             out.min_stock = p.min_stock;
+            out.category = p.category;
+            out.supplier = p.supplier;
             self.products.lock().unwrap().push(out.clone());
             Ok(out)
         }
@@ -140,6 +179,8 @@ mod tests {
             p.name = patch.name;
             p.price_cents = patch.price_cents;
             p.min_stock = patch.min_stock;
+            p.category = patch.category;
+            p.supplier = patch.supplier;
             Ok(p.clone())
         }
         async fn delete(&self, id: &str) -> Result<(), RepoError> {
@@ -234,5 +275,33 @@ mod tests {
         let repo = FakeRepo::default();
         let err = delete_product(&repo, "nope").await.unwrap_err();
         assert!(matches!(err, FlowError::Repo(RepoError::NotFound(_))));
+    }
+
+    #[tokio::test]
+    async fn low_stock_alerts_filters_and_sorts() {
+        let mut ok = product("OK", 20);
+        ok.min_stock = 5;
+        let mut low = product("LOW", 2);
+        low.min_stock = 5;
+        let mut edge = product("EDGE", 5);
+        edge.min_stock = 5;
+        let repo = FakeRepo::with(vec![ok, edge, low]);
+        let alerts = low_stock_alerts(&repo).await.unwrap();
+        let ids: Vec<_> = alerts.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["LOW", "EDGE"]);
+    }
+
+    #[tokio::test]
+    async fn search_products_matches_sku_and_name() {
+        let mut a = product("A001", 1);
+        a.name = "Coca-Cola 350ml".into();
+        a.category = Some("bebidas".into());
+        let mut b = product("B002", 1);
+        b.name = "Arroz Diana".into();
+        let repo = FakeRepo::with(vec![a, b]);
+        assert_eq!(search_products(&repo, "coca").await.unwrap().len(), 1);
+        assert_eq!(search_products(&repo, "b002").await.unwrap().len(), 1);
+        assert_eq!(search_products(&repo, "BEBIDAS").await.unwrap().len(), 1);
+        assert_eq!(search_products(&repo, "  ").await.unwrap().len(), 2);
     }
 }

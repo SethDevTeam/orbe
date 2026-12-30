@@ -5,7 +5,7 @@
 //! `FlowError::Repo(NotFound)` → 404, `UniqueViolation` → 409, other → 500.
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -13,9 +13,11 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::core::{MovementKind, NewProduct, Product, StockMovement};
+use crate::core::{
+    Category, MovementKind, NewCategory, NewProduct, NewSupplier, Product, StockMovement, Supplier,
+};
 use crate::flow::{self, FlowError};
-use crate::gate::ports::MovementLog;
+use crate::gate::ports::{CategoryRepo, MovementLog, SupplierRepo};
 use crate::gate::Runtime;
 
 /// Shared state for every inventory handler.
@@ -30,14 +32,41 @@ pub fn router(state: InventoryState) -> Router {
         .route("/products/{id}", get(get_one).put(update).delete(remove))
         .route("/products/{id}/stock", post(adjust))
         .route("/products/{id}/movements", get(movements))
+        .route("/alerts", get(alerts))
+        .route("/categories", get(list_categories).post(create_category))
+        .route(
+            "/categories/{slug}",
+            get(get_category).delete(remove_category),
+        )
+        .route("/suppliers", get(list_suppliers).post(create_supplier))
+        .route("/suppliers/{id}", get(get_supplier).delete(remove_supplier))
         .with_state(state)
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────
 
-async fn list(State(s): State<InventoryState>) -> Result<Json<Vec<Product>>, ApiError> {
+#[derive(Deserialize)]
+struct SearchQuery {
+    #[serde(default)]
+    q: Option<String>,
+}
+
+async fn list(
+    State(s): State<InventoryState>,
+    Query(q): Query<SearchQuery>,
+) -> Result<Json<Vec<Product>>, ApiError> {
+    let items = match q.q.as_deref() {
+        Some(term) if !term.trim().is_empty() => {
+            flow::search_products(s.runtime.products.as_ref(), term).await?
+        }
+        _ => flow::list_products(s.runtime.products.as_ref()).await?,
+    };
+    Ok(Json(items))
+}
+
+async fn alerts(State(s): State<InventoryState>) -> Result<Json<Vec<Product>>, ApiError> {
     Ok(Json(
-        flow::list_products(s.runtime.products.as_ref()).await?,
+        flow::low_stock_alerts(s.runtime.products.as_ref()).await?,
     ))
 }
 
@@ -57,6 +86,10 @@ struct CreateBody {
     price_cents: i64,
     stock: i32,
     min_stock: i32,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    supplier: Option<String>,
 }
 
 async fn create(
@@ -69,6 +102,8 @@ async fn create(
         price_cents: b.price_cents,
         stock: b.stock,
         min_stock: b.min_stock,
+        category: b.category,
+        supplier: b.supplier,
     };
     let product = flow::create_product(s.runtime.products.as_ref(), new).await?;
     Ok((StatusCode::CREATED, Json(product)).into_response())
@@ -88,6 +123,8 @@ async fn update(
         price_cents: b.price_cents,
         stock: existing.stock,
         min_stock: b.min_stock,
+        category: b.category.or(existing.category),
+        supplier: b.supplier.or(existing.supplier),
     };
     Ok(Json(
         flow::update_product(s.runtime.products.as_ref(), &id, patch).await?,
@@ -99,6 +136,10 @@ struct UpdateBody {
     name: String,
     price_cents: i64,
     min_stock: i32,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    supplier: Option<String>,
 }
 
 async fn remove(
@@ -141,6 +182,76 @@ async fn movements(
             .await
             .map_err(FlowError::from)?,
     ))
+}
+
+// ── Catalog: categories ──────────────────────────────────────────────────
+
+async fn list_categories(State(s): State<InventoryState>) -> Result<Json<Vec<Category>>, ApiError> {
+    Ok(Json(
+        flow::list_categories(s.runtime.categories.as_ref()).await?,
+    ))
+}
+
+async fn get_category(
+    State(s): State<InventoryState>,
+    Path(slug): Path<String>,
+) -> Result<Json<Category>, ApiError> {
+    Ok(Json(
+        CategoryRepo::get(s.runtime.categories.as_ref(), &slug)
+            .await
+            .map_err(FlowError::from)?,
+    ))
+}
+
+async fn create_category(
+    State(s): State<InventoryState>,
+    Json(b): Json<NewCategory>,
+) -> Result<Response, ApiError> {
+    let c = flow::create_category(s.runtime.categories.as_ref(), b).await?;
+    Ok((StatusCode::CREATED, Json(c)).into_response())
+}
+
+async fn remove_category(
+    State(s): State<InventoryState>,
+    Path(slug): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    flow::delete_category(s.runtime.categories.as_ref(), &slug).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ── Catalog: suppliers ───────────────────────────────────────────────────
+
+async fn list_suppliers(State(s): State<InventoryState>) -> Result<Json<Vec<Supplier>>, ApiError> {
+    Ok(Json(
+        flow::list_suppliers(s.runtime.suppliers.as_ref()).await?,
+    ))
+}
+
+async fn get_supplier(
+    State(s): State<InventoryState>,
+    Path(id): Path<String>,
+) -> Result<Json<Supplier>, ApiError> {
+    Ok(Json(
+        SupplierRepo::get(s.runtime.suppliers.as_ref(), &id)
+            .await
+            .map_err(FlowError::from)?,
+    ))
+}
+
+async fn create_supplier(
+    State(s): State<InventoryState>,
+    Json(b): Json<NewSupplier>,
+) -> Result<Response, ApiError> {
+    let sup = flow::create_supplier(s.runtime.suppliers.as_ref(), b).await?;
+    Ok((StatusCode::CREATED, Json(sup)).into_response())
+}
+
+async fn remove_supplier(
+    State(s): State<InventoryState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    flow::delete_supplier(s.runtime.suppliers.as_ref(), &id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ── Error mapping (V6) ───────────────────────────────────────────────────

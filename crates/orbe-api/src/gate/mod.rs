@@ -11,7 +11,9 @@ pub mod surreal;
 #[cfg(feature = "server")]
 pub mod runtime;
 
-pub use ports::{Clock, MovementLog, ProductRepo, RepoError, SystemClock};
+pub use ports::{
+    CategoryRepo, Clock, MovementLog, ProductRepo, RepoError, SupplierRepo, SystemClock,
+};
 
 #[cfg(feature = "server")]
 pub use runtime::Runtime;

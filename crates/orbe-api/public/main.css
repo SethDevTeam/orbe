@@ -57,6 +57,8 @@
   --o-muted: #A3A3A3;
   --o-danger: #EF4444;
   --o-success: #22C55E;
+  --o-stardust: #FDE68A;
+  --o-stardust-strong: #FACC15;
 
   --o-radius: 12px;
   --o-radius-sm: 8px;
@@ -469,6 +471,56 @@ a { color: inherit; text-decoration: none; }
 
 .o-btn--ghost { background: transparent; border: 1px solid var(--o-surface-2); color: var(--o-text); }
 .o-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+
+/* ── badges · search · alerts · detail (P1) ─────────────────────────────── */
+.o-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--o-surface-2);
+  border-radius: 999px;
+  background: var(--o-surface-alt);
+  color: var(--o-muted);
+  font-family: var(--o-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.o-badge--ok { border-color: var(--o-success); color: var(--o-success); }
+.o-badge--low { border-color: var(--o-stardust-strong); color: var(--o-stardust); }
+
+.o-search {
+  width: 100%;
+  min-height: 40px;
+  margin: 0 0 var(--o-space-sm);
+  padding: 8px 12px;
+  border: 1px solid var(--o-surface-2);
+  border-radius: var(--o-radius-sm);
+  background: var(--o-surface-alt);
+  color: var(--o-text);
+  font-family: var(--o-font-body);
+  font-size: 15px;
+}
+.o-search:focus-visible { outline: 2px solid var(--o-purple-light); outline-offset: 1px; }
+
+.o-card__link { color: var(--o-text); text-decoration: none; }
+.o-card__link:hover,
+.o-card__link:focus-visible { color: var(--o-purple-light); text-decoration: underline; }
+
+.o-alert-card {
+  border-color: var(--o-stardust-strong);
+  margin-bottom: var(--o-space);
+}
+.o-alert-card .o-card__title { color: var(--o-stardust); font-size: 15px; }
+.o-alert-row { padding: 6px 0; border-bottom: 1px solid var(--o-surface-2); }
+.o-alert-row:last-child { border-bottom: 0; }
+.o-alert-link { color: var(--o-text); text-decoration: none; }
+.o-alert-link:hover { color: var(--o-stardust); }
+
+.o-detail__grid { display: flex; flex-direction: column; gap: 8px; }
+.o-detail__row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.o-detail__row strong { font-family: var(--o-font-mono); font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

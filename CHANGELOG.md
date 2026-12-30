@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Inventory catalog completeness (T50): optional `category`/`supplier` refs on products,
+  `CategoryRepo`/`SupplierRepo` ports + Surreal adapters, flow ops, REST
+  `/categories` + `/suppliers` and matching server fns; seed gains suppliers and a low-stock item.
+- Inventory alerts + detail + search (T51/T52): `GET /alerts` (`stock <= min_stock`),
+  attention card + low-stock badge, `/inventory/{id}` detail with movement log, live search
+  over SKU/name/category (`GET /products?q=`, server fn query param).
 - Qty stepper on the inventory rows: the field is split in half (left subtracts, right adds),
   bounded `1..=999_999` with no zero/negative entry; crossing zero flips `In`↔`Out`
   (`Adjust` keeps its sign) and shakes the kind control; holding > 500 ms opens a custom

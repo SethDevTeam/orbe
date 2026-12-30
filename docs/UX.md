@@ -26,19 +26,27 @@
 | Route | Screen | State |
 |---|---|---|
 | `/` | Home (mission control) | shell today (`Bienvenido a Orbe.`); mission control planned P1 |
-| `/inventory` | Product list + inline stock adjust | **shipped** |
-| `/inventory/new` | New product form | **shipped** |
-| `/inventory/{id}` | Product detail / movements | planned P1 |
+| `/inventory` | Product list + search + low-stock alerts + inline stock adjust | **shipped** |
+| `/inventory/new` | New product form (with category/supplier selects) | **shipped** |
+| `/inventory/{id}` | Product detail / movements | **shipped** |
 
 Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720 px.
 
 ## 4. Flows (inventory)
 
 ### Create product — `/inventory/new`
-1. User fills `sku, name, price_cents, stock, min_stock` and submits.
+1. User fills `sku, name, price_cents, stock, min_stock` (+ optional `category` / `supplier`
+   selects fed by `/api/categories` and `/api/suppliers`) and submits.
 2. Pending state stays on the form; the button is disabled while in flight.
 3. Success → product appears on `/inventory`. Failure → inline `.o-error` with the reason
    (422 validation, 409 duplicate SKU).
+
+### Low-stock alerts and detail
+- `/inventory` shows an attention card (`Atención · stock bajo`) when any product has
+  `stock <= min_stock`; each alert links to `/inventory/{id}`. The card is stardust
+  (attention only) and the same condition adds a `Stock bajo` badge on the row.
+- `/inventory/{id}` shows product fields (category, supplier, price, stock, min) plus the
+  movement log (`GET /api/products/{id}/movements`).
 
 ### Adjust stock — inline in each product row
 1. `kind (in/out/adjust) · qty · reason` → `Aplicar`.
@@ -59,7 +67,8 @@ Nav: `Inicio · Inventario · Nuevo` (topbar links). Mobile-first, max-width 720
   explicit confirmation (SPEC C19) + undo in the assistant flow.
 
 ### Search
-- Planned P1: fuzzy filter over SKU/name; instant, keyboard-first.
+- Search box above the list filters SKU, name and category slug (case-insensitive), live on
+  input, server-side via `GET /api/products?q=...`; empty query returns everything.
 
 ## 5. State matrix (every screen)
 

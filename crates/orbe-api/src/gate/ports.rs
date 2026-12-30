@@ -9,7 +9,10 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
-use crate::core::{MovementKind, NewMovement, NewProduct, Product, StockMovement};
+use crate::core::{
+    Category, MovementKind, NewCategory, NewMovement, NewProduct, NewSupplier, Product,
+    StockMovement, Supplier,
+};
 
 /// Domain error from a port call. Surreal-specific errors map to one of these.
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +54,24 @@ pub trait MovementLog: Send + Sync {
 /// Wall-clock abstraction so use cases stay deterministic in tests.
 pub trait Clock: Send + Sync {
     fn now(&self) -> DateTime<Utc>;
+}
+
+/// Persistence port for categories (id = slug).
+#[async_trait]
+pub trait CategoryRepo: Send + Sync {
+    async fn list(&self) -> Result<Vec<Category>, RepoError>;
+    async fn create(&self, new: NewCategory) -> Result<Category, RepoError>;
+    async fn get(&self, slug: &str) -> Result<Category, RepoError>;
+    async fn delete(&self, slug: &str) -> Result<(), RepoError>;
+}
+
+/// Persistence port for suppliers (id = slugified name).
+#[async_trait]
+pub trait SupplierRepo: Send + Sync {
+    async fn list(&self) -> Result<Vec<Supplier>, RepoError>;
+    async fn create(&self, new: NewSupplier) -> Result<Supplier, RepoError>;
+    async fn get(&self, id: &str) -> Result<Supplier, RepoError>;
+    async fn delete(&self, id: &str) -> Result<(), RepoError>;
 }
 
 pub struct SystemClock;

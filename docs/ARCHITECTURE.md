@@ -10,7 +10,7 @@ crates/orbe-api/          # the only crate today (split planned — see PLAN P2)
 ├── src/core/             # entities + domain rules. Pure. No I/O, no frameworks.
 ├── src/flow/             # use cases. Orchestrate core + ports. No axum/surrealdb/dioxus.
 ├── src/gate/
-│   ├── ports.rs          # traits: ProductRepo, MovementLog, Clock
+│   ├── ports.rs          # traits: ProductRepo, MovementLog, CategoryRepo, SupplierRepo, Clock
 │   └── surreal/          # the only place that imports `surrealdb::*`
 ├── src/wire/             # axum REST handlers (/api/v1/inventory/*)
 └── src/ui/               # Dioxus app + #[server] fns (/api/*)

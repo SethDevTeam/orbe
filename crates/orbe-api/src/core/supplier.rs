@@ -25,3 +25,26 @@ impl NewSupplier {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_name() {
+        let s = NewSupplier {
+            name: " ".into(),
+            nit: None,
+        };
+        assert!(matches!(s.validate(), Err(DomainError::EmptyName)));
+    }
+
+    #[test]
+    fn accepts_name_without_nit() {
+        let s = NewSupplier {
+            name: "Distribuidora Norte".into(),
+            nit: None,
+        };
+        s.validate().unwrap();
+    }
+}

@@ -25,6 +25,10 @@ struct ProductRow {
     stock: i32,
     #[serde(default)]
     min_stock: i32,
+    #[serde(default)]
+    category: Option<RecordId>,
+    #[serde(default)]
+    supplier: Option<RecordId>,
     #[serde(default = "default_now")]
     created_at: DateTime<Utc>,
     #[serde(default = "default_now")]
@@ -45,6 +49,8 @@ impl ProductRow {
             price_cents: self.price,
             stock: self.stock,
             min_stock: self.min_stock,
+            category: self.category.as_ref().map(id_key),
+            supplier: self.supplier.as_ref().map(id_key),
             created_at: self.created_at,
             updated_at: self.updated_at,
         }
@@ -80,18 +86,40 @@ impl SurrealProductRepo {
 #[async_trait]
 impl ProductRepo for SurrealProductRepo {
     async fn create(&self, p: NewProduct) -> Result<Product, RepoError> {
-        let row: Option<ProductRow> = self
+        // Parametric query (V8): record links via `type::record(..., $binding)`,
+        // never interpolated values. Optional links are static fragments.
+        let mut sets = vec![
+            "sku = $sku",
+            "name = $name",
+            "price = $price",
+            "stock = $stock",
+            "min_stock = $min_stock",
+        ];
+        if p.category.is_some() {
+            sets.push("category = type::record('category', $category)");
+        }
+        if p.supplier.is_some() {
+            sets.push("supplier = type::record('supplier', $supplier)");
+        }
+        let sql = format!(
+            "CREATE type::record('product', $sku) SET {} RETURN *",
+            sets.join(", ")
+        );
+        let mut q = self
             .db
-            .create(rid(&p.sku))
-            .content(serde_json::json!({
-                "sku": p.sku,
-                "name": p.name,
-                "price": p.price_cents,
-                "stock": p.stock,
-                "min_stock": p.min_stock,
-            }))
-            .await
-            .map_err(map_db_err)?;
+            .query(sql)
+            .bind(("sku", p.sku.clone()))
+            .bind(("name", p.name.clone()))
+            .bind(("price", p.price_cents))
+            .bind(("stock", p.stock))
+            .bind(("min_stock", p.min_stock));
+        if let Some(c) = &p.category {
+            q = q.bind(("category", c.clone()));
+        }
+        if let Some(s) = &p.supplier {
+            q = q.bind(("supplier", s.clone()));
+        }
+        let row: Option<ProductRow> = q.await.map_err(map_db_err)?.take(0).map_err(map_db_err)?;
         match row {
             Some(r) => Ok(r.into_core()),
             None => self.get(&p.sku).await,
@@ -113,22 +141,42 @@ impl ProductRepo for SurrealProductRepo {
         // Use a query (not .content()) so SurrealDB computes `time::now()` itself
         // — serde_json serializes chrono DateTime as ISO string, which SCHEMAFULL
         // datetime fields reject.
-        let row: Option<ProductRow> = self
+        let mut sets = vec![
+            "name = $name",
+            "price = $price",
+            "stock = $stock",
+            "min_stock = $min_stock",
+            "updated_at = time::now()",
+        ];
+        if patch.category.is_some() {
+            sets.push("category = type::record('category', $category)");
+        } else {
+            sets.push("category = NONE");
+        }
+        if patch.supplier.is_some() {
+            sets.push("supplier = type::record('supplier', $supplier)");
+        } else {
+            sets.push("supplier = NONE");
+        }
+        let sql = format!(
+            "UPDATE type::record('product', $id) SET {} RETURN *",
+            sets.join(", ")
+        );
+        let mut q = self
             .db
-            .query(
-                "UPDATE type::record('product', $id) SET \
-                 name = $name, price = $price, stock = $stock, min_stock = $min_stock, \
-                 updated_at = time::now() RETURN *",
-            )
+            .query(sql)
             .bind(("id", id.to_string()))
-            .bind(("name", patch.name))
+            .bind(("name", patch.name.clone()))
             .bind(("price", patch.price_cents))
             .bind(("stock", patch.stock))
-            .bind(("min_stock", patch.min_stock))
-            .await
-            .map_err(map_db_err)?
-            .take(0)
-            .map_err(map_db_err)?;
+            .bind(("min_stock", patch.min_stock));
+        if let Some(c) = &patch.category {
+            q = q.bind(("category", c.clone()));
+        }
+        if let Some(s) = &patch.supplier {
+            q = q.bind(("supplier", s.clone()));
+        }
+        let row: Option<ProductRow> = q.await.map_err(map_db_err)?.take(0).map_err(map_db_err)?;
         row.map(ProductRow::into_core)
             .ok_or_else(|| RepoError::NotFound(format!("product:{id}")))
     }

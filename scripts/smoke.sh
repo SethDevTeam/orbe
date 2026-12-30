@@ -115,6 +115,39 @@ c=$(code -X DELETE "$REST/nope-$SKU"); [[ "$c" == "404" ]] && ok "REST DELETE un
 c=$(code -X DELETE "$REST/$SKU");   [[ "$c" == "204" ]] && ok "REST DELETE → 204" || fail "REST DELETE → $c"
 c=$(code "$REST/$SKU");             [[ "$c" == "404" ]] && ok "REST GET after delete → 404" || fail "REST GET-after-delete → $c"
 
+# ── Catalog: categories + suppliers (T50) ────────────────────────────────────
+INVBASE="$BASE/api/v1/inventory"
+CAT="smk-cat-$$"
+SUP_NAME="Smoke Supplier $$"
+c=$(code -X POST "$INVBASE/categories" -H 'Content-Type: application/json' \
+    -d '{"slug":"'"$CAT"'","name":"Smoke Cat"}')
+[[ "$c" == "201" ]] && ok "REST POST /categories → 201" || fail "REST POST /categories → $c"
+curl -s "$INVBASE/categories/$CAT" | jqp "assert d['slug']=='$CAT' and d['name']=='Smoke Cat'" \
+    && ok "REST GET /categories/{slug}" || fail "REST GET category mismatch"
+curl -s "$INVBASE/categories" | jqp "assert any(x['slug']=='$CAT' for x in d)" \
+    && ok "REST GET /categories contains new" || fail "REST list categories missing"
+
+c=$(code -X POST "$INVBASE/suppliers" -H 'Content-Type: application/json' \
+    -d '{"name":"'"$SUP_NAME"'","nit":"900000001"}')
+[[ "$c" == "201" ]] && ok "REST POST /suppliers → 201" || fail "REST POST /suppliers → $c"
+SUP_ID=$(curl -s "$INVBASE/suppliers" | python3 -c "import sys,json;print(next((x['id'] for x in json.load(sys.stdin) if x['name']=='$SUP_NAME'),''))")
+[[ -n "$SUP_ID" ]] && ok "REST GET /suppliers contains new" || fail "REST list suppliers missing"
+
+PSKU="smk-ref-$$"
+curl -s -X POST "$REST" -H 'Content-Type: application/json' \
+    -d '{"sku":"'"$PSKU"'","name":"Ref Product","price_cents":100,"stock":0,"min_stock":2,"category":"'"$CAT"'","supplier":"'"$SUP_ID"'"}' \
+    | jqp "assert d['category']=='$CAT' and d['supplier']=='$SUP_ID'" \
+    && ok "REST POST product with category+supplier refs" || fail "product refs not persisted"
+
+curl -s "$INVBASE/alerts" | jqp "assert any(p['id']=='$PSKU' for p in d)" \
+    && ok "REST GET /alerts includes low-stock product" || fail "alerts missing low-stock product"
+curl -s "$REST?q=ref%20product" | jqp "assert any(p['id']=='$PSKU' for p in d) and len(d)==1" \
+    && ok "REST GET /products?q= search filter" || fail "product search failed"
+
+c=$(code -X DELETE "$INVBASE/categories/$CAT"); [[ "$c" == "204" ]] && ok "REST DELETE category → 204" || fail "REST DELETE category → $c"
+c=$(code -X DELETE "$INVBASE/suppliers/$SUP_ID"); [[ "$c" == "204" ]] && ok "REST DELETE supplier → 204" || fail "REST DELETE supplier → $c"
+code -X DELETE "$REST/$PSKU" >/dev/null
+
 # ── RPC: happy paths only (Dioxus wraps failures as 500) ─────────────────────
 RSKU="rpc-$(date +%s)-$$"
 curl -s -X POST "$RPC" -H 'Content-Type: application/json' \

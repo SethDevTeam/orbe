@@ -70,7 +70,7 @@ crates/orbe-api/
     ├── core/            # ENTITIES + value objects + domain rules. Pure. No I/O.
     ├── flow/            # USE CASES. Orchestrate core + gate traits. No axum, no surrealdb types.
     ├── gate/
-    │   ├── ports.rs     # TRAITS: ProductRepo, MovementLog, Clock
+    │   ├── ports.rs     # TRAITS: ProductRepo, MovementLog, CategoryRepo, SupplierRepo, Clock
     │   ├── runtime.rs   # Runtime — owns the shared SurrealDB handle + concrete adapters
     │   └── surreal/     # adapter — implements ports. Only place that imports `surrealdb::*`.
     ├── wire/            # axum router + handlers. Imports flow/core DTOs + ports ONLY.
@@ -124,10 +124,17 @@ async fn list_products() -> Result<Vec<Product>, ServerFnError> {
 `.json` is banned from `database/seeds/`. Format:
 
 ```toon
-products[3]{sku,name,price_cents,stock,min_stock,category_slug}:
-  A001,Coca-Cola 350ml,350000,48,12,bebidas
-  A002,Agua Cristal 600ml,250000,120,24,bebidas
-  A003,Papas Margarita 30g,180000,30,10,snacks
+categories[2]{slug,name}:
+  bebidas,Bebidas
+  snacks,Snacks
+
+suppliers[1]{id,name,nit}:
+  distribuidora-norte,Distribuidora Norte,900123456
+
+products[3]{sku,name,price_cents,stock,min_stock,category_slug,supplier_slug}:
+  A001,Coca-Cola 350ml,350000,48,12,bebidas,distribuidora-norte
+  A002,Agua Cristal 600ml,250000,120,24,bebidas,distribuidora-norte
+  A003,Papas Margarita 30g,180000,30,10,snacks,distribuidora-norte
 ```
 
 Hand-rolled loader in `gate/surreal/seed.rs` — 8-line parser, no extra dep. Cargo.toml/Dioxus.toml stay native TOML.

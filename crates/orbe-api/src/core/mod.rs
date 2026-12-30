@@ -33,6 +33,8 @@ pub enum DomainError {
     NegativePrice,
     #[error("stock must be >= 0")]
     NegativeStock,
+    #[error("supplier must not be empty")]
+    EmptySupplier,
     #[error("movement quantity must not be 0")]
     ZeroMovement,
 }

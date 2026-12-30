@@ -23,6 +23,9 @@ Principles: reduce cognitive-load always · transmit the mood explicitly, not as
 the orb is the character.
 
 ## §C — Constraints
+<!-- P1 task breakdown: T50–T52 (inventory completeness), T39–T44/T46/T53+ (assistant harness,
+     decisions, dirty data, surfaces). Original P1 request: "Sigue con P1" / "Prosigue con
+     deepseek flash free" — execute docs/PLAN.md rev.2 phase by phase. -->
 
 | id | constraint |
 |----|------------|
@@ -53,6 +56,7 @@ the orb is the character.
 | C25 | No work collisions — one writer per resource (leases); independent verification proportional to risk |
 
 ### Change log
+- 2026-12-29 — P1 kickoff: T50 catalog completeness (category/supplier refs, catalog repos/flow/REST/RPC, seed suppliers), T51 low-stock alerts, T52 product detail + search. Inventory module contract per `docs/modules.md`.
 - 2026-12-29 — P0.5 consolidation: C1 SurrealDB 4.x; §I `POST /products → 201`; docs moved to `docs/` (root = standard OSS only); `docs/UX.md` added; `docs/DESIGN.md` re-synced with canonical `main.css` + Atkinson Hyperlegible body font; merged `just land` / `just queue`.
 - 2026-12-30 — T49 qty stepper (split half-field, bounded, zero-cross flip + shake, hold > 500 ms keypad) + clear scroll affordance; `ui/qty.rs` pure tests; added wasm-only `gloo-timers` for the hold timer.
 - 2026-11-10 — AGPL-3.0-only + hosted-service model (C15). Beads local-only with br→tracker mirror (C16). Branching `develop`→`main` (C17). Web fix: `asset!()` leaked absolute FS paths into SSR HTML (CSS + PWA manifest were 404) → root-relative paths. Android APK builds (T30).
@@ -74,10 +78,20 @@ api: PUT    /api/v1/inventory/products/{id}        → 200 {id,...}
 api: DELETE /api/v1/inventory/products/{id}        → 204
 api: POST   /api/v1/inventory/products/{id}/stock  → 200 {product,movement}
 api: GET    /api/v1/inventory/products/{id}/movements → 200 [{product,delta,kind,reason,at}]
+api: GET    /api/v1/inventory/products?q=term      → 200 [...] filtered by sku/name/category
+api: GET    /api/v1/inventory/alerts               → 200 [...] products with stock <= min_stock
+api: GET    /api/v1/inventory/categories           → 200 [{id,slug,name}]
+api: POST   /api/v1/inventory/categories           → 201 {id,slug,name}
+api: GET    /api/v1/inventory/categories/{slug}    → 200 {id,slug,name}
+api: DELETE /api/v1/inventory/categories/{slug}    → 204
+api: GET    /api/v1/inventory/suppliers            → 200 [{id,name,nit?}]
+api: POST   /api/v1/inventory/suppliers            → 201 {id,name,nit?}
+api: GET    /api/v1/inventory/suppliers/{id}       → 200 {id,name,nit?}
+api: DELETE /api/v1/inventory/suppliers/{id}       → 204
 ```
 
 Server functions (Dioxus RPC), mounted at `/api` — same flow, `new:` envelope:
-`list_products` · `create_product` · `get_product` · `update_product` · `delete_product` · `adjust_stock` · `list_movements`.
+`list_products` (optional `q` query) · `create_product` · `get_product` · `update_product` · `delete_product` · `adjust_stock` · `list_movements` · `list_alerts` · `list_categories` · `get_category` · `create_category` · `delete_category` · `list_suppliers` · `get_supplier` · `create_supplier` · `delete_supplier`.
 
 Every product carries `id == sku` (SKU is the natural key and the record id).
 
@@ -207,6 +221,9 @@ DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime DEFAUL
 | T47 | . | Competitive analysis (`docs/business/COMPETITION.md`) + positioning (`docs/business/MARKETING.md`) | — |
 | T48 | . | Landing page on Cloudflare Pages with the orb hero (`site/`) | C3 |
 | T49 | x | Qty stepper — split half-fields (left −, right +), bounded `1..=999_999`, zero-cross flips In↔Out + kind shake, hold > 500 ms opens keypad (`0-9`/`000`/`⌫`); pure `ui/qty.rs` | C3,V5 |
+| T50 | . | Inventory catalog completeness — optional `category`/`supplier` refs on `Product`/`NewProduct`, `CategoryRepo`/`SupplierRepo` ports + Surreal adapters, flow ops, REST `/categories` `/suppliers` + server fns, seed suppliers | C18,V1,V8 |
+| T51 | . | Inventory alerts — `flow::low_stock_alerts` + REST `/alerts` + UI attention list | C18,C22 |
+| T52 | . | Inventory detail + search — `/inventory/{id}` detail + movements view, product list search filter | C3,UX |
 
 ## §B — Bugs
 

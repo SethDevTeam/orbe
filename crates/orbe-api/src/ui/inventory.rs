@@ -2,11 +2,13 @@
 
 use dioxus::prelude::*;
 
-use crate::core::{MovementKind, NewProduct, Product};
+use crate::core::{MovementKind, NewProduct, Product, StockMovement};
 use crate::ui::qty::{Keypad, Qty};
 use crate::ui::server_fns::{
     adjust_stock as adjust_stock_fn, create_product as create_product_fn,
-    list_products as list_products_fn,
+    get_product as get_product_fn, list_alerts as list_alerts_fn,
+    list_categories as list_categories_fn, list_movements as list_movements_fn,
+    list_products as list_products_fn, list_suppliers as list_suppliers_fn,
 };
 
 type ProductsResource = Resource<Result<Vec<Product>, ServerFnError>>;
@@ -22,6 +24,8 @@ pub enum Route {
     Inventory {},
     #[route("/inventory/new")]
     InventoryNew {},
+    #[route("/inventory/:id")]
+    InventoryDetail { id: String },
 }
 
 /// App chrome — rendered around the matched route (Dioxus `#[layout]`).
@@ -53,9 +57,37 @@ pub fn Home() -> Element {
 
 #[component]
 pub fn Inventory() -> Element {
-    let products = use_resource(|| async { list_products_fn().await });
+    let mut query = use_signal(String::new);
+    let products = use_resource(move || {
+        let q = query.read().trim().to_string();
+        async move {
+            let q = if q.is_empty() { None } else { Some(q) };
+            list_products_fn(q).await
+        }
+    });
+    let alerts = use_resource(|| async { list_alerts_fn().await });
 
     rsx! {
+        match alerts.read().as_ref() {
+            Some(Ok(list)) if !list.is_empty() => rsx! {
+                section { class: "o-card o-alert-card", "role": "status",
+                    header { class: "o-card__head",
+                        h2 { class: "o-card__title", "Atención · stock bajo ({list.len()})" }
+                    }
+                    ul { class: "o-list o-alerts",
+                        for p in list {
+                            li { key: "{p.id}", class: "o-alert-row",
+                                Link { to: Route::InventoryDetail { id: p.id.clone() }, class: "o-alert-link",
+                                    strong { "{p.sku}" }
+                                    span { class: "o-card__meta", " {p.name} · stock {p.stock} / min {p.min_stock}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            _ => rsx! {},
+        }
         section { class: "o-card o-card--fill",
             header { class: "o-card__head",
                 div { class: "o-card__heading",
@@ -66,6 +98,14 @@ pub fn Inventory() -> Element {
                     }
                 }
                 Link { to: Route::InventoryNew {}, class: "o-btn o-btn--primary", "+ Nuevo" }
+            }
+            input {
+                class: "o-search",
+                r#type: "search",
+                placeholder: "Buscar por SKU, nombre o categoría…",
+                "aria-label": "Buscar productos",
+                value: "{query}",
+                oninput: move |e| query.set(e.value()),
             }
             div { class: "o-card__body o-card__body--fill",
                 match products.read().as_ref() {
@@ -109,9 +149,20 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
     rsx! {
         li { class: "o-card o-card--row o-stock-row",
             div { class: "o-card__body",
-                strong { "{product.sku}" }
+                Link { to: Route::InventoryDetail { id: product.id.clone() }, class: "o-card__link",
+                    strong { "{product.sku}" }
+                }
                 span { class: "o-card__meta", "{product.name}" }
                 span { class: "o-card__meta", "stock={product.stock}" }
+                if product.is_low_stock() {
+                    span { class: "o-badge o-badge--low", "Stock bajo" }
+                }
+                if let Some(cat) = product.category.as_ref() {
+                    span { class: "o-badge", "{cat}" }
+                }
+                if let Some(sup) = product.supplier.as_ref() {
+                    span { class: "o-badge", "{sup}" }
+                }
             }
             form {
                 class: "o-form o-form--inline o-stock-form",
@@ -352,6 +403,95 @@ fn KeypadPopup(buf: Signal<Keypad>, qty: Signal<Qty>, open: Signal<bool>) -> Ele
 }
 
 #[component]
+pub fn InventoryDetail(id: String) -> Element {
+    let id_product = id.clone();
+    let product = use_resource(move || {
+        let id = id_product.clone();
+        async move { get_product_fn(id).await }
+    });
+    let id_moves = id.clone();
+    let movements = use_resource(move || {
+        let id = id_moves.clone();
+        async move { list_movements_fn(id).await }
+    });
+
+    rsx! {
+        section { class: "o-card",
+            header { class: "o-card__head",
+                h2 { class: "o-card__title", "Detalle de producto" }
+                Link { to: Route::Inventory {}, class: "o-btn o-btn--ghost", "← Inventario" }
+            }
+            div { class: "o-card__body o-detail",
+                match product.read().as_ref() {
+                    Some(Ok(p)) => rsx! {
+                        div { class: "o-detail__grid",
+                            div { class: "o-detail__row", span { class: "o-card__meta", "SKU" } strong { "{p.sku}" } }
+                            div { class: "o-detail__row", span { class: "o-card__meta", "Nombre" } strong { "{p.name}" } }
+                            div { class: "o-detail__row", span { class: "o-card__meta", "Precio" } strong { "{p.price_cents} ¢" } }
+                            div { class: "o-detail__row", span { class: "o-card__meta", "Stock" } strong { "{p.stock}" } }
+                            div { class: "o-detail__row", span { class: "o-card__meta", "Stock mínimo" } strong { "{p.min_stock}" } }
+                            div { class: "o-detail__row", span { class: "o-card__meta", "Categoría" } strong { "{p.category.clone().unwrap_or_else(|| \"—\".into())}" } }
+                            div { class: "o-detail__row", span { class: "o-card__meta", "Proveedor" } strong { "{p.supplier.clone().unwrap_or_else(|| \"—\".into())}" } }
+                            if p.is_low_stock() {
+                                div { class: "o-detail__row", span { class: "o-badge o-badge--low", "Stock bajo · reponer" } }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { p { class: "o-error", "Error: {e}" } },
+                    None => rsx! { p { "Cargando…" } },
+                }
+            }
+        }
+        section { class: "o-card o-card--fill",
+            header { class: "o-card__head",
+                h2 { class: "o-card__title", "Movimientos" }
+            }
+            div { class: "o-card__body o-card__body--fill",
+                match movements.read().as_ref() {
+                    Some(Ok(list)) if list.is_empty() => rsx! { p { "Sin movimientos." } },
+                    Some(Ok(list)) => rsx! {
+                        ul { class: "o-list o-list--scroll",
+                            for m in list {
+                                MovementRow { movement: m.clone() }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { p { class: "o-error", "Error: {e}" } },
+                    None => rsx! { p { "Cargando…" } },
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn MovementRow(movement: StockMovement) -> Element {
+    let delta = if movement.qty > 0 {
+        format!("+{}", movement.qty)
+    } else {
+        movement.qty.to_string()
+    };
+    let at = movement.at.format("%Y-%m-%d %H:%M").to_string();
+    rsx! {
+        li { class: "o-card o-card--row",
+            div { class: "o-card__body",
+                strong { "{kind_sign(movement.kind)} {delta}" }
+                span { class: "o-card__meta", "{movement.reason}" }
+                span { class: "o-card__meta", "{at}" }
+            }
+        }
+    }
+}
+
+fn kind_sign(k: MovementKind) -> &'static str {
+    match k {
+        MovementKind::In => "In",
+        MovementKind::Out => "Out",
+        MovementKind::Adjust => "Adjust",
+    }
+}
+
+#[component]
 pub fn InventoryNew() -> Element {
     let nav = use_navigator();
     let mut sku = use_signal(String::new);
@@ -359,7 +499,11 @@ pub fn InventoryNew() -> Element {
     let mut price = use_signal(|| 0i64);
     let mut stock = use_signal(|| 0i32);
     let mut min_stock = use_signal(|| 0i32);
+    let mut category = use_signal(String::new);
+    let mut supplier = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
+    let categories = use_resource(|| async { list_categories_fn().await });
+    let suppliers = use_resource(|| async { list_suppliers_fn().await });
 
     rsx! {
         section { class: "o-card",
@@ -370,12 +514,16 @@ pub fn InventoryNew() -> Element {
                 form {
                     onsubmit: move |e| {
                         e.prevent_default();
+                        let cat = category.read().clone();
+                        let sup = supplier.read().clone();
                         let new = NewProduct {
                             sku: sku.read().clone(),
                             name: name.read().clone(),
                             price_cents: *price.read(),
                             stock: *stock.read(),
                             min_stock: *min_stock.read(),
+                            category: if cat.is_empty() { None } else { Some(cat) },
+                            supplier: if sup.is_empty() { None } else { Some(sup) },
                         };
                         async move {
                             match create_product_fn(new).await {
@@ -404,6 +552,32 @@ pub fn InventoryNew() -> Element {
                         min: "0",
                         value: "{min_stock}",
                         oninput: move |e| { if let Ok(n) = e.value().parse::<i32>() { min_stock.set(n.max(0)); } }
+                    } }
+                    label { "Categoría" select {
+                        value: "{category}",
+                        onchange: move |e| category.set(e.value()),
+                        option { value: "", "Sin categoría" }
+                        match categories.read().as_ref() {
+                            Some(Ok(list)) => rsx! {
+                                for c in list {
+                                    option { key: "{c.slug}", value: "{c.slug}", "{c.name}" }
+                                }
+                            },
+                            _ => rsx! {},
+                        }
+                    } }
+                    label { "Proveedor" select {
+                        value: "{supplier}",
+                        onchange: move |e| supplier.set(e.value()),
+                        option { value: "", "Sin proveedor" }
+                        match suppliers.read().as_ref() {
+                            Some(Ok(list)) => rsx! {
+                                for s in list {
+                                    option { key: "{s.id}", value: "{s.id}", "{s.name}" }
+                                }
+                            },
+                            _ => rsx! {},
+                        }
                     } }
                     button { class: "o-btn o-btn--primary", r#type: "submit", "Crear" }
                     if let Some(err) = error.read().as_ref() {

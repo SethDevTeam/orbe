@@ -7,7 +7,9 @@ use std::sync::Arc;
 use surrealdb::engine::local::Db;
 use surrealdb::Surreal;
 
-use super::surreal::{open, SurrealMovementLog, SurrealProductRepo};
+use super::surreal::{
+    open, SurrealCategoryRepo, SurrealMovementLog, SurrealProductRepo, SurrealSupplierRepo,
+};
 use crate::core::StockMovement;
 
 /// Concrete adapters backed by one shared SurrealDB handle.
@@ -15,6 +17,8 @@ use crate::core::StockMovement;
 pub struct Runtime {
     pub products: Arc<SurrealProductRepo>,
     pub movements: Arc<SurrealMovementLog>,
+    pub categories: Arc<SurrealCategoryRepo>,
+    pub suppliers: Arc<SurrealSupplierRepo>,
     pub db: Arc<Surreal<Db>>,
 }
 
@@ -40,9 +44,13 @@ impl Runtime {
     pub fn from_handle(db: Arc<Surreal<Db>>) -> Self {
         let movements = Arc::new(SurrealMovementLog::new(db.clone()));
         let products = Arc::new(SurrealProductRepo::new(db.clone(), movements.clone()));
+        let categories = Arc::new(SurrealCategoryRepo::new(db.clone()));
+        let suppliers = Arc::new(SurrealSupplierRepo::new(db.clone()));
         Self {
             products,
             movements,
+            categories,
+            suppliers,
             db,
         }
     }

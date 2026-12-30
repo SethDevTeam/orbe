@@ -117,55 +117,72 @@ pub async fn apply(db: &Surreal<Db>, sections: &[Section]) -> Result<usize, Seed
                         .await,
                     )?;
                 }
+                "suppliers" => {
+                    let id = s.col(row, "id")?;
+                    let name = s.col(row, "name")?;
+                    let nit = s.col(row, "nit").unwrap_or("");
+                    let sql = if nit.is_empty() {
+                        "CREATE type::record('supplier', $id) SET name = $name;"
+                    } else {
+                        "CREATE type::record('supplier', $id) SET name = $name, nit = $nit;"
+                    };
+                    // Static SQL fragments only — values are always bound.
+                    let q = db
+                        .query(sql)
+                        .bind(("id", id.to_string()))
+                        .bind(("name", name.to_string()));
+                    let q = if nit.is_empty() {
+                        q
+                    } else {
+                        q.bind(("nit", nit.to_string()))
+                    };
+                    ignore_exists(q.await)?;
+                }
                 "products" => {
                     let sku = s.col(row, "sku")?;
                     let name = s.col(row, "name")?;
                     let price: i64 = num(s.col(row, "price_cents")?)?;
                     let stock: i32 = num(s.col(row, "stock")?)?;
                     let min_stock: i32 = s.col(row, "min_stock").and_then(num).unwrap_or(0);
-                    let category = s.col(row, "category_slug").unwrap_or("").to_string();
+                    let category = s.col(row, "category_slug").unwrap_or("");
+                    let supplier = s.col(row, "supplier_slug").unwrap_or("");
 
-                    // Two static statements — no value is interpolated into the query text.
-                    let (sql, category) = if category.is_empty() {
-                        (
-                            "CREATE type::record('product', $sku) SET sku = $sku, name = $name, \
-                             price = $price, stock = $stock, min_stock = $min_stock;",
-                            String::new(),
-                        )
-                    } else {
-                        (
-                            "CREATE type::record('product', $sku) SET sku = $sku, name = $name, \
-                             price = $price, stock = $stock, min_stock = $min_stock, \
-                             category = type::record('category', $category);",
-                            category,
-                        )
-                    };
-                    if category.is_empty() {
-                        ignore_exists(
-                            db.query(sql)
-                                .bind(("sku", sku.to_string()))
-                                .bind(("name", name.to_string()))
-                                .bind(("price", price))
-                                .bind(("stock", stock))
-                                .bind(("min_stock", min_stock))
-                                .await,
-                        )?;
-                    } else {
-                        ignore_exists(
-                            db.query(sql)
-                                .bind(("sku", sku.to_string()))
-                                .bind(("name", name.to_string()))
-                                .bind(("price", price))
-                                .bind(("stock", stock))
-                                .bind(("min_stock", min_stock))
-                                .bind(("category", category))
-                                .await,
-                        )?;
+                    // Static fragments only — no value is interpolated into the query text.
+                    let mut sets = vec![
+                        "sku = $sku",
+                        "name = $name",
+                        "price = $price",
+                        "stock = $stock",
+                        "min_stock = $min_stock",
+                    ];
+                    if !category.is_empty() {
+                        sets.push("category = type::record('category', $category)");
                     }
+                    if !supplier.is_empty() {
+                        sets.push("supplier = type::record('supplier', $supplier)");
+                    }
+                    let sql = format!(
+                        "CREATE type::record('product', $sku) SET {};",
+                        sets.join(", ")
+                    );
+                    let mut q = db
+                        .query(sql)
+                        .bind(("sku", sku.to_string()))
+                        .bind(("name", name.to_string()))
+                        .bind(("price", price))
+                        .bind(("stock", stock))
+                        .bind(("min_stock", min_stock));
+                    if !category.is_empty() {
+                        q = q.bind(("category", category.to_string()));
+                    }
+                    if !supplier.is_empty() {
+                        q = q.bind(("supplier", supplier.to_string()));
+                    }
+                    ignore_exists(q.await)?;
                 }
                 other => {
                     return Err(SeedError(format!(
-                        "unknown seed table `{other}` (known: categories, products)"
+                        "unknown seed table `{other}` (known: categories, suppliers, products)"
                     )));
                 }
             }
