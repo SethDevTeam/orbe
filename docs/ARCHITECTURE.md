@@ -46,7 +46,7 @@ Every module is operable through **UI, API, CLI and TUI** — same operation, fo
 The assistant reaches a module only through its contract, never through its storage (SPEC C18, V16).
 See `docs/modules.md` for the contract shape.
 
-## Assistant harness (planned — PLAN P1)
+## Assistant harness (implemented — PLAN P1)
 
 ```
 input (text/voice/API)
@@ -61,19 +61,40 @@ Guarantees the harness must hold: one writer per resource (leases, SPEC V13), mu
 atomic (V12), detected anomalies are proposed and never auto-corrected (V14), and no task
 exceeds 30 minutes — over-budget work is split and the user warned (V15).
 
+Code map (P1.2):
+
+| Piece | Where |
+|---|---|
+| Domain rules: `TaskState`/`compute_task_state`, `TaskKind` budgets + 30 min hard cap, `Receipt`/`UndoHandle`/`Event`/`AuditEntry`, `Lease` | `crates/orbe-api/src/core/assistant.rs` |
+| Use cases: `apply_stock_adjustment`, `undo_receipt`, `submit_task`, `update_task_facts`, reads | `crates/orbe-api/src/flow/assistant.rs` |
+| Ports: `HarnessStore`, `TaskTracker` | `crates/orbe-api/src/gate/ports.rs` |
+| Adapters: Surreal `receipt`/`audit`/`task`/`lease` tables, `MemoryHarnessStore`/`MemoryTaskTracker`, `BrTaskTracker` | `gate/surreal/harness.rs`, `gate/memory.rs`, `gate/tracker.rs` |
+| REST `/api/v1/assistant/*` + server fns `/api/assistant/*` | `wire/assistant.rs`, `ui/server_fns.rs` |
+
+Mutation order: validate → idempotency replay (`idempotency_key`) → lease `product:<id>`
+(held by another writer → `409`) → `dry_run` returns the receipt and writes nothing →
+apply stock + movement → verify by re-read (mismatch = compensated + `verification failed`) →
+receipt + audit (save failure = compensating inverse movement) → release lease. Undo replays
+the typed `UndoAction` (inverse movement), verifies stock equals the receipt's `before`, marks
+`rolled_back`, and is idempotent on repeat.
+
+Task queue: tasks live in `task`; `br` is a best-effort mirror enabled with
+`ORBE_TASK_QUEUE=br` (default: local in-process ids, so dev/CI never mutate `.beads/`).
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
 `database/schema/Inventory.surql` and is applied at boot by `gate::apply_schema`; seeds are
-`.toon` files in `database/seeds/` loaded with `ORBE_SEED=1`.
+`.toon` files in `database/seeds/` loaded with `ORBE_SEED=1`. Harness tables: `receipt`
+(payload JSON + unique `idem_key`), `audit`, `task`, `lease` (one row per resource, ms expiry).
 
 ## Surfaces
 
 | Surface | Entry | Notes |
 |---|---|---|
 | Web | `dx serve` / `just dev` | SSR + hydration; PWA manifest + `sw.js` |
-| REST | `/api/v1/inventory/*` | for non-Dioxus clients |
-| Server fns | `/api/*` | the only path the UI uses (SPEC V7) |
+| REST | `/api/v1/inventory/*`, `/api/v1/assistant/*` | for non-Dioxus clients |
+| Server fns | `/api/*`, `/api/assistant/*` | the only path the UI uses (SPEC V7) |
 | CLI / TUI | planned (PLAN P2) | `--json` for agents; TUI shells out to the CLI |
 | Android | `just android` | APK; needs `ANDROID_HOME` + JDK 17 (see `docs/ANDROID.md`) |
 

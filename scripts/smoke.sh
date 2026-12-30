@@ -148,6 +148,64 @@ c=$(code -X DELETE "$INVBASE/categories/$CAT"); [[ "$c" == "204" ]] && ok "REST 
 c=$(code -X DELETE "$INVBASE/suppliers/$SUP_ID"); [[ "$c" == "204" ]] && ok "REST DELETE supplier → 204" || fail "REST DELETE supplier → $c"
 code -X DELETE "$REST/$PSKU" >/dev/null
 
+# ── Assistant harness (C19/C20/C21/C25) ──────────────────────────────────────
+ASST="$BASE/api/v1/assistant"
+HSKU="har-$$"
+curl -s -X POST "$REST" -H 'Content-Type: application/json' \
+    -d '{"sku":"'"$HSKU"'","name":"Harness","price_cents":500,"stock":10,"min_stock":0}' >/dev/null
+HKEY="smk-key-$$"
+
+# dry-run writes nothing
+curl -s -X POST "$ASST/stock-adjustments" -H 'Content-Type: application/json' \
+    -d '{"idempotency_key":"'"$HKEY"'-dry","actor":"smoke","product_id":"'"$HSKU"'","kind":"in","qty":3,"reason":"dry","dry_run":true}' \
+    | jqp "assert d['dry_run'] is True and d['changes'][0]['before']=='10' and d['changes'][0]['after']=='13'" \
+    && ok "assistant dry-run → receipt preview" || fail "assistant dry-run failed"
+curl -s "$REST/$HSKU" | jqp "assert d['stock']==10" \
+    && ok "assistant dry-run leaves stock untouched" || fail "dry-run mutated stock"
+
+# apply + idempotent replay
+RID=$(curl -s -X POST "$ASST/stock-adjustments" -H 'Content-Type: application/json' \
+    -d '{"idempotency_key":"'"$HKEY"'","actor":"smoke","product_id":"'"$HSKU"'","kind":"in","qty":3,"reason":"receive"}' \
+    | python3 -c "import sys,json;d=json.load(sys.stdin);print(d['id'] if d.get('changes',[{}])[0].get('after')=='13' else '')")
+[[ -n "$RID" ]] && ok "assistant apply → receipt (stock 10→13)" || fail "assistant apply failed"
+curl -s -X POST "$ASST/stock-adjustments" -H 'Content-Type: application/json' \
+    -d '{"idempotency_key":"'"$HKEY"'","actor":"smoke","product_id":"'"$HSKU"'","kind":"in","qty":3,"reason":"receive"}' \
+    | jqp "assert d['id']=='$RID'" \
+    && ok "assistant replay same idempotency_key → same receipt" || fail "idempotency replay failed"
+curl -s "$REST/$HSKU" | jqp "assert d['stock']==13" \
+    && ok "assistant applied exactly once" || fail "idempotency applied twice"
+
+# undo → verifiable rollback
+curl -s -X POST "$ASST/receipts/$RID/undo" -H 'Content-Type: application/json' \
+    -d '{"actor":"smoke","reason":"wrong count"}' \
+    | jqp "assert d['rolled_back'] is True" \
+    && ok "assistant undo → rolled_back receipt" || fail "assistant undo failed"
+curl -s "$REST/$HSKU" | jqp "assert d['stock']==10" \
+    && ok "assistant undo restored stock to 10" || fail "undo did not restore stock"
+curl -s "$ASST/receipts/$RID" | jqp "assert d['rolled_back'] is True and len(d['events'])==2" \
+    && ok "assistant receipt persisted with undo event" || fail "receipt not persisted"
+curl -s "$ASST/audits" | jqp "assert sum(1 for a in d if a['receipt_id']=='$RID')>=2" \
+    && ok "assistant audit trail recorded apply+undo" || fail "audit trail missing"
+
+# validation → 422
+c=$(code -X POST "$ASST/stock-adjustments" -H 'Content-Type: application/json' \
+    -d '{"idempotency_key":"","actor":"smoke","product_id":"'"$HSKU"'","kind":"in","qty":1,"reason":"x"}')
+[[ "$c" == "422" ]] && ok "assistant empty idempotency_key → 422" || fail "assistant invalid key → $c"
+
+# tasks: deterministic state + budget warning + tracker mirror
+curl -s -X POST "$ASST/tasks" -H 'Content-Type: application/json' \
+    -d '{"title":"Reponer estante","kind":"simple","estimated_secs":4}' \
+    | jqp "assert d['state']=='working' and d['br_id'] is not None" \
+    && ok "assistant task simple → working + tracked" || fail "assistant task failed"
+curl -s -X POST "$ASST/tasks" -H 'Content-Type: application/json' \
+    -d '{"title":"Borrar inventario","kind":"planned","estimated_secs":4000,"requires_approval":true}' \
+    | jqp "assert d['state']=='needs-decision' and '1800' in d['split_warning']" \
+    && ok "assistant task requires approval → needs-decision + split warning" || fail "assistant risky task failed"
+curl -s "$ASST/tasks" | jqp "assert isinstance(d,list) and len(d)>=2" \
+    && ok "assistant GET /tasks lists queued tasks" || fail "assistant task list failed"
+
+code -X DELETE "$REST/$HSKU" >/dev/null
+
 # ── RPC: happy paths only (Dioxus wraps failures as 500) ─────────────────────
 RSKU="rpc-$(date +%s)-$$"
 curl -s -X POST "$RPC" -H 'Content-Type: application/json' \

@@ -14,6 +14,15 @@ pub enum FlowError {
     Domain(#[from] DomainError),
     #[error(transparent)]
     Repo(#[from] RepoError),
+    /// Resource is leased by another writer (V13) or the request conflicts with state.
+    #[error("conflict: {0}")]
+    Conflict(String),
+    /// Boundary validation failure with the offending field (module contract rule 2).
+    #[error("invalid {field}: {reason}")]
+    Invalid { field: &'static str, reason: String },
+    /// Re-read after a write did not match the receipt (rollback / undo verification).
+    #[error("verification failed: {0}")]
+    Verification(String),
 }
 
 pub async fn create_product(repo: &dyn ProductRepo, new: NewProduct) -> Result<Product, FlowError> {

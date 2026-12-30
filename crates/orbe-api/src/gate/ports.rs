@@ -10,8 +10,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::core::{
-    Category, MovementKind, NewCategory, NewMovement, NewProduct, NewSupplier, Product,
-    StockMovement, Supplier,
+    AuditEntry, Category, Lease, MovementKind, NewCategory, NewMovement, NewProduct, NewSupplier,
+    Product, Receipt, StockMovement, Supplier, Task, TaskState,
 };
 
 /// Domain error from a port call. Surreal-specific errors map to one of these.
@@ -80,4 +80,44 @@ impl Clock for SystemClock {
     fn now(&self) -> DateTime<Utc> {
         Utc::now()
     }
+}
+
+/// Harness persistence: receipts (idempotency + undo), audit trail, tasks and
+/// resource leases. One adapter per store; the flow never touches storage.
+#[async_trait]
+pub trait HarnessStore: Send + Sync {
+    async fn receipt_by_key(&self, key: &str) -> Result<Option<Receipt>, RepoError>;
+    async fn receipt_by_id(&self, id: &str) -> Result<Option<Receipt>, RepoError>;
+    /// Insert or replace a receipt (replace happens on undo: `rolled_back` flag).
+    async fn save_receipt(&self, receipt: &Receipt) -> Result<(), RepoError>;
+    async fn append_audit(&self, entry: &AuditEntry) -> Result<(), RepoError>;
+    async fn list_audits(&self) -> Result<Vec<AuditEntry>, RepoError>;
+    async fn save_task(&self, task: &Task) -> Result<(), RepoError>;
+    async fn list_tasks(&self) -> Result<Vec<Task>, RepoError>;
+    async fn get_task(&self, id: &str) -> Result<Task, RepoError>;
+    /// Atomically acquire the lease on `resource`. `Ok(None)` means another
+    /// holder has an active (unexpired) lease — caller must return 409.
+    async fn acquire_lease(
+        &self,
+        resource: &str,
+        holder: &str,
+        task_id: Option<&str>,
+        now: DateTime<Utc>,
+        ttl_secs: i64,
+    ) -> Result<Option<Lease>, RepoError>;
+    /// Release only if `holder` still owns the lease. Missing/other-holder is a no-op.
+    async fn release_lease(&self, resource: &str, holder: &str) -> Result<(), RepoError>;
+    async fn get_lease(&self, resource: &str) -> Result<Option<Lease>, RepoError>;
+}
+
+/// External task tracker mirror (T39: task queue as `br` issues).
+///
+/// The harness state lives in `HarnessStore`; the tracker is a best-effort mirror
+/// so a missing `br` binary never blocks a local task.
+#[async_trait]
+pub trait TaskTracker: Send + Sync {
+    /// Create an issue for a task and return its external id.
+    async fn track(&self, title: &str) -> Result<String, RepoError>;
+    /// Mirror a computed state transition (claim / comment / close).
+    async fn update(&self, external_id: &str, state: TaskState) -> Result<(), RepoError>;
 }

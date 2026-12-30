@@ -5,12 +5,14 @@
 
 pub mod catalog;
 pub mod connect;
+pub mod harness;
 pub mod log;
 pub mod repo;
 pub mod seed;
 
 pub use catalog::{SurrealCategoryRepo, SurrealSupplierRepo};
 pub use connect::open;
+pub use harness::SurrealHarnessStore;
 pub use log::SurrealMovementLog;
 pub use repo::SurrealProductRepo;
 pub use seed::apply_file as apply_seed_file;

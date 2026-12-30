@@ -6,9 +6,14 @@
 //! V6: error mapping lives in `wire::inventory` (REST) and `ui::server_fns`
 //! (Dioxus), not here.
 
+pub mod assistant;
 pub mod catalog;
 pub mod inventory;
 
+pub use assistant::{
+    apply_stock_adjustment, get_receipt, get_task, list_audits, list_tasks, submit_task,
+    undo_receipt, update_task_facts,
+};
 pub use catalog::{
     create_category, create_supplier, delete_category, delete_supplier, list_categories,
     list_suppliers,

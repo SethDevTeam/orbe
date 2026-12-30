@@ -10,7 +10,8 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    Category, MovementKind, NewCategory, NewProduct, NewSupplier, Product, StockMovement, Supplier,
+    AdjustStockInput, AuditEntry, Category, MovementKind, NewCategory, NewProduct, NewSupplier,
+    Product, Receipt, StockMovement, Supplier, Task, TaskFacts, TaskRequest, UndoInput,
 };
 use crate::flow::{self, FlowError};
 use crate::gate::{CategoryRepo, MovementLog, SupplierRepo};
@@ -179,6 +180,92 @@ pub async fn create_supplier(new: NewSupplier) -> Result<Supplier, ServerFnError
 pub async fn delete_supplier(id: String) -> Result<(), ServerFnError> {
     let rt = runtime().await?;
     flow::delete_supplier(rt.suppliers.as_ref(), &id)
+        .await
+        .map_err(map_err)
+}
+
+// ── Assistant harness (parity with /api/v1/assistant) ──────────────────────
+
+#[get("/api/assistant/tasks")]
+pub async fn list_tasks() -> Result<Vec<Task>, ServerFnError> {
+    let rt = runtime().await?;
+    flow::list_tasks(rt.harness.as_ref()).await.map_err(map_err)
+}
+
+#[post("/api/assistant/tasks")]
+pub async fn submit_task(req: TaskRequest) -> Result<Task, ServerFnError> {
+    let rt = runtime().await?;
+    flow::submit_task(
+        rt.harness.as_ref(),
+        rt.tracker.as_ref(),
+        &crate::gate::SystemClock,
+        req,
+    )
+    .await
+    .map_err(map_err)
+}
+
+#[get("/api/assistant/tasks/{id}")]
+pub async fn get_task(id: String) -> Result<Task, ServerFnError> {
+    let rt = runtime().await?;
+    flow::get_task(rt.harness.as_ref(), &id)
+        .await
+        .map_err(map_err)
+}
+
+#[post("/api/assistant/tasks/{id}/facts")]
+pub async fn update_task_facts(id: String, facts: TaskFacts) -> Result<Task, ServerFnError> {
+    let rt = runtime().await?;
+    flow::update_task_facts(
+        rt.harness.as_ref(),
+        rt.tracker.as_ref(),
+        &crate::gate::SystemClock,
+        &id,
+        facts,
+    )
+    .await
+    .map_err(map_err)
+}
+
+#[post("/api/assistant/stock-adjustments")]
+pub async fn apply_stock_adjustment(input: AdjustStockInput) -> Result<Receipt, ServerFnError> {
+    let rt = runtime().await?;
+    flow::apply_stock_adjustment(
+        rt.products.as_ref(),
+        rt.harness.as_ref(),
+        &crate::gate::SystemClock,
+        input,
+    )
+    .await
+    .map_err(map_err)
+}
+
+#[get("/api/assistant/receipts/{id}")]
+pub async fn get_receipt(id: String) -> Result<Option<Receipt>, ServerFnError> {
+    let rt = runtime().await?;
+    flow::get_receipt(rt.harness.as_ref(), &id)
+        .await
+        .map_err(map_err)
+}
+
+#[post("/api/assistant/receipts/{id}/undo")]
+pub async fn undo_receipt(id: String, input: UndoInput) -> Result<Receipt, ServerFnError> {
+    let rt = runtime().await?;
+    flow::undo_receipt(
+        rt.products.as_ref(),
+        rt.harness.as_ref(),
+        &crate::gate::SystemClock,
+        &id,
+        input,
+    )
+    .await
+    .map_err(map_err)
+}
+
+#[get("/api/assistant/audits")]
+pub async fn list_audits() -> Result<Vec<AuditEntry>, ServerFnError> {
+    let rt = runtime().await?;
+    flow::list_audits(rt.harness.as_ref())
         .await
         .map_err(map_err)
 }

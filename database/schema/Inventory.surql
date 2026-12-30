@@ -35,3 +35,28 @@ DEFINE FIELD IF NOT EXISTS delta    ON TABLE stock_movement TYPE int        ASSE
 DEFINE FIELD IF NOT EXISTS kind_str ON TABLE stock_movement TYPE string     ASSERT $value IN ["in", "out", "adjust"];
 DEFINE FIELD IF NOT EXISTS reason   ON TABLE stock_movement TYPE string     ASSERT $value != NONE;
 DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime   DEFAULT time::now();
+
+-- ─── harness: receipts (idempotency + undo, JSON payload) ─────────────────
+DEFINE TABLE IF NOT EXISTS receipt SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS idem_key ON TABLE receipt TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS data     ON TABLE receipt TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS at       ON TABLE receipt TYPE datetime DEFAULT time::now();
+DEFINE INDEX IF NOT EXISTS receipt_idem_key ON TABLE receipt COLUMNS idem_key UNIQUE;
+
+-- ─── harness: audit trail (JSON payload) ──────────────────────────────────
+DEFINE TABLE IF NOT EXISTS audit SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS entry ON TABLE audit TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS at    ON TABLE audit TYPE datetime DEFAULT time::now();
+
+-- ─── harness: tasks (JSON payload, key = task id) ─────────────────────────
+DEFINE TABLE IF NOT EXISTS task SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS data ON TABLE task TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS at   ON TABLE task TYPE datetime DEFAULT time::now();
+
+-- ─── harness: leases (one writer per resource, epoch-ms expiry) ───────────
+DEFINE TABLE IF NOT EXISTS lease SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS resource   ON TABLE lease TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS holder     ON TABLE lease TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS task_id    ON TABLE lease TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS expires_ms ON TABLE lease TYPE int ASSERT $value > 0;
+DEFINE INDEX IF NOT EXISTS lease_resource ON TABLE lease COLUMNS resource UNIQUE;

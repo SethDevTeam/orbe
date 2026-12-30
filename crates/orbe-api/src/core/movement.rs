@@ -17,6 +17,17 @@ pub enum MovementKind {
     Adjust,
 }
 
+impl MovementKind {
+    /// Kind of the inverse movement for a receipt undo.
+    pub fn inverse(self) -> Self {
+        match self {
+            MovementKind::In => MovementKind::Out,
+            MovementKind::Out => MovementKind::In,
+            MovementKind::Adjust => MovementKind::Adjust,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct StockMovement {
     pub id: String,

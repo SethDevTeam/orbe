@@ -184,7 +184,7 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
 
 ### P1 — MVP: inventario + asistente (el producto)
 - [ ] Módulo de inventario completo y limpio (el contrato de módulo es la base; cada superficie sigue `UX.md`).
-- [ ] Harness del asistente: estados, cola de tareas (br), dry-run, receipts, atomicidad, rollback.
+- [x] Harness del asistente: estados, cola de tareas (br), dry-run, receipts, atomicidad, rollback.
 - [ ] **Contexto de app (D14)**: snapshot instantáneo del estado (ruta, entidades visibles, selección, formulario, eventos/tareas recientes) + DOM/a11y; captura visual solo bajo demanda; presupuesto de contexto, caché/eventos y consentimiento; **sin captura del SO en MVP**.
 - [ ] **Decisor enchufable (D15)**: port `DecisionModel` con preguntas tipadas (noul/choice/score/text/date/span/box) y probabilidades calibradas; adaptadores reglas (piso), **d1.3-ultra**, **Decider Flash v1.3**, custom API y Ollama opcional; umbrales, fallback y **benchmark en corpus sucio**.
 - [ ] **Orbe expresivo (D17)**: feelings/activities/gaze nativos en Dioxus (SVG/canvas/CSS), resting mood, hold/over/settleMotion; mira/ressalta el control sugerido (Guide mode) sin bloquear.

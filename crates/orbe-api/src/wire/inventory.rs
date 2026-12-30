@@ -278,6 +278,15 @@ impl IntoResponse for ApiError {
                 tracing::error!(error = %msg, "repo backend error");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal error".into())
             }
+            FlowError::Conflict(msg) => (StatusCode::CONFLICT, format!("conflict: {msg}")),
+            FlowError::Invalid { .. } => (StatusCode::UNPROCESSABLE_ENTITY, self.0.to_string()),
+            FlowError::Verification(msg) => {
+                tracing::error!(error = %msg, "verification failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("verification failed: {msg}"),
+                )
+            }
         };
         (status, body).into_response()
     }

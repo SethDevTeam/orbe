@@ -3,6 +3,7 @@
 //! V1: Wire (REST) and UI (`#[server]`) reach data ONLY through flow
 //! use cases. Flow holds a `&dyn ProductRepo` / `&dyn MovementLog`.
 
+pub mod memory;
 pub mod ports;
 
 #[cfg(feature = "server")]
@@ -11,8 +12,12 @@ pub mod surreal;
 #[cfg(feature = "server")]
 pub mod runtime;
 
+#[cfg(feature = "server")]
+pub mod tracker;
+
 pub use ports::{
-    CategoryRepo, Clock, MovementLog, ProductRepo, RepoError, SupplierRepo, SystemClock,
+    CategoryRepo, Clock, HarnessStore, MovementLog, ProductRepo, RepoError, SupplierRepo,
+    SystemClock, TaskTracker,
 };
 
 #[cfg(feature = "server")]

@@ -37,6 +37,9 @@ async fn main() {
     let inventory_state = wire::inventory::InventoryState {
         runtime: runtime.clone(),
     };
+    let assistant_state = wire::assistant::AssistantState {
+        runtime: runtime.clone(),
+    };
     let address = fullstack_address_or_localhost();
 
     let router = Router::new()
@@ -44,6 +47,10 @@ async fn main() {
         .nest(
             "/api/v1/inventory",
             wire::inventory::router(inventory_state),
+        )
+        .nest(
+            "/api/v1/assistant",
+            wire::assistant::router(assistant_state),
         )
         .into_make_service();
 

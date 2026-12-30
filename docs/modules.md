@@ -108,6 +108,10 @@ harness runs dry-run first, requires a receipt, and asks a human before mutation
 | `inventory.list_products` | filter | – (read) | – |
 | `inventory.list_movements` | filter | – (read) | – |
 
+Through the harness (`POST /api/v1/assistant/stock-adjustments`) `inventory.adjust_stock`
+additionally takes `idempotency_key`, `actor`, `task_id?`, `dry_run` and returns a `Receipt`;
+undo is `POST /api/v1/assistant/receipts/{id}/undo`.
+
 Money is `i64` minor units end to end (V9). Writes go through parametric queries so the
 store computes `time::now()` and record ids itself (V8). Oversell is rejected (B3 → moved
 to proposal-based detection in P1), missing records return `404` (B4).

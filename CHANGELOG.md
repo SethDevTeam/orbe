@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Assistant harness (P1.2): `core/assistant.rs` (deterministic `TaskState`, `TaskKind` budgets
+  with 30 min hard cap, `Receipt`/`UndoHandle`/`Event`/`AuditEntry`/`Lease`), `flow/assistant.rs`
+  (`apply_stock_adjustment` with `idempotency_key` replay, mandatory `dry_run`, lease `409`,
+  verify-by-re-read + compensation; `undo_receipt` verifiable idempotent rollback; `submit_task`
+  with budget split warning + `update_task_facts`), `HarnessStore`/`TaskTracker` ports, Surreal
+  `receipt`/`audit`/`task`/`lease` tables, `MemoryHarnessStore`/`MemoryTaskTracker`, opt-in
+  `BrTaskTracker` (`ORBE_TASK_QUEUE=br`), REST `/api/v1/assistant/*` and server fns
+  `/api/assistant/*`; smoke covers dry-run/apply/replay/undo/audit/422/tasks.
 - Inventory catalog completeness (T50): optional `category`/`supplier` refs on products,
   `CategoryRepo`/`SupplierRepo` ports + Surreal adapters, flow ops, REST
   `/categories` + `/suppliers` and matching server fns; seed gains suppliers and a low-stock item.

@@ -8,11 +8,17 @@
 //! V3: ∀ Category → slug non-empty, lowercase
 //! V5: ∀ StockMovement → qty ≠ 0
 
+pub mod assistant;
 pub mod category;
 pub mod movement;
 pub mod product;
 pub mod supplier;
 
+pub use assistant::{
+    budget_warning, compute_task_state, new_id, AdjustStockInput, AuditEntry, Change, Event,
+    EventPayload, Lease, Receipt, Task, TaskFacts, TaskKind, TaskRequest, TaskState, UndoAction,
+    UndoHandle, UndoInput, HARD_CAP_SECS, LEASE_TTL_SECS,
+};
 pub use category::{Category, NewCategory};
 pub use movement::{MovementKind, NewMovement, StockMovement};
 pub use product::{NewProduct, Product};

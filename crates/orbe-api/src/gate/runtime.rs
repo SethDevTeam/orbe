@@ -7,9 +7,13 @@ use std::sync::Arc;
 use surrealdb::engine::local::Db;
 use surrealdb::Surreal;
 
+use super::memory::MemoryTaskTracker;
+use super::ports::TaskTracker;
 use super::surreal::{
-    open, SurrealCategoryRepo, SurrealMovementLog, SurrealProductRepo, SurrealSupplierRepo,
+    open, SurrealCategoryRepo, SurrealHarnessStore, SurrealMovementLog, SurrealProductRepo,
+    SurrealSupplierRepo,
 };
+use super::tracker::BrTaskTracker;
 use crate::core::StockMovement;
 
 /// Concrete adapters backed by one shared SurrealDB handle.
@@ -19,6 +23,9 @@ pub struct Runtime {
     pub movements: Arc<SurrealMovementLog>,
     pub categories: Arc<SurrealCategoryRepo>,
     pub suppliers: Arc<SurrealSupplierRepo>,
+    pub harness: Arc<SurrealHarnessStore>,
+    /// `br` mirror when `ORBE_TASK_QUEUE=br`; local no-op ids otherwise.
+    pub tracker: Arc<dyn TaskTracker>,
     pub db: Arc<Surreal<Db>>,
 }
 
@@ -46,11 +53,20 @@ impl Runtime {
         let products = Arc::new(SurrealProductRepo::new(db.clone(), movements.clone()));
         let categories = Arc::new(SurrealCategoryRepo::new(db.clone()));
         let suppliers = Arc::new(SurrealSupplierRepo::new(db.clone()));
+        let harness = Arc::new(SurrealHarnessStore::new(db.clone()));
+        let tracker: Arc<dyn TaskTracker> =
+            if std::env::var("ORBE_TASK_QUEUE").is_ok_and(|v| v == "br") {
+                Arc::new(BrTaskTracker)
+            } else {
+                Arc::new(MemoryTaskTracker::default())
+            };
         Self {
             products,
             movements,
             categories,
             suppliers,
+            harness,
+            tracker,
             db,
         }
     }
