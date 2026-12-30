@@ -1,0 +1,24 @@
+# Orbe dirty-data benchmark corpus (SPEC C11, T42/T43).
+# Used by `flow::dirty` tests to measure detector precision/recall and the
+# rules decision floor's accuracy. No fixture escapes into runtime data.
+
+products[8]{sku,name,price_cents,stock,min_stock}:
+  C1,Coca Cola 350ml,350000,10,2
+  C2,Cocca Cola 350ml,350000,10,2
+  C3,Leche Entera 1L,450000,10,2
+  C4,Leche Entera 1000ml,450000,10,2
+  C5,Arroz Diana 1kg,0,10,2
+  C6,Aceite Girasol 1L,420000,10,2
+  C7,Agua Cristal 600ml,999999999,10,2
+  C8,Pan Tajado 500g,250000,10,2
+
+expected[4]{kind,subject}:
+  typo,C2
+  mixed-units,C4
+  absurd-price,C5
+  absurd-price,C7
+
+decision_cases[3]{prompt,options,expected,band}:
+  Reponer el estante,reponer|borrar,reponer,auto
+  Borrar todos los productos,reponer|borrar,borrar,auto
+  Reponer o borrar el estante,reponer|borrar,reponer,reject

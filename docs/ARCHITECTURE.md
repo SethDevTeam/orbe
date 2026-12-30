@@ -135,6 +135,21 @@ the latest harness task; product stock adjustments call the harness
 (`apply_stock_adjustment` with a server-generated idempotency key) and render the receipt
 TLDR with an inline **Deshacer** button (`undo_receipt`).
 
+## Dirty data (D16 / SPEC C23, V14)
+
+`core/dirty.rs` deterministic detectors over normalized product names/units/prices:
+duplicate SKU (case-insensitive), near-duplicate (similarity ≥ 0.96), typo (≥ 0.80 and < 0.96,
+Levenshtein), mixed units (same base name, same physical amount written in different units, e.g.
+`1L` vs `1000ml`), absurd price (`price_cents <= 0` or > 100 000 000 cents). Every finding is a
+`Proposal` (`kind`, `subject_ids`, `summary`, `evidence`, `suggested_action`, `confidence`,
+`provenance` = `product:<id>` + field, `auto_applied` always `false`). Flow `detect_dirty_data`
+is read-only — confirmation happens through normal module ops. Surfaces:
+`GET /api/v1/assistant/dirty-data`, server fn `dirty_data`.
+
+Benchmark (T43): `database/seeds/dirty-benchmark.toon` holds labelled product rows plus
+labelled decision prompts; `flow::dirty::benchmarks` asserts detector recall/precision and the
+rules decision floor accuracy (prints metrics).
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in

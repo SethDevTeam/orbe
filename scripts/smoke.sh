@@ -232,6 +232,16 @@ curl -s -X POST "$ASST/decisions" -H 'Content-Type: application/json' \
 c=$(code -X POST "$ASST/decisions" -H 'Content-Type: application/json' -d '{"questions":[]}')
 [[ "$c" == "422" ]] && ok "assistant decision no questions → 422" || fail "decision empty → $c"
 
+# D16 dirty data: proposals only (never auto-corrected, V14)
+DSKU="dirty-$$"
+curl -s -X POST "$REST" -H 'Content-Type: application/json' \
+    -d '{"sku":"'"$DSKU"'","name":"Smoke Dirty 500ml","price_cents":0,"stock":1,"min_stock":0}' >/dev/null
+curl -s "$ASST/dirty-data" | jqp "assert any(p['kind']=='absurd-price' and '$DSKU' in p['subject_ids'] and p['auto_applied'] is False for p in d)" \
+    && ok "assistant dirty-data → absurd-price proposal, not auto-applied" || fail "dirty-data proposal missing"
+curl -s "$REST/$DSKU" | jqp "assert d['price_cents']==0" \
+    && ok "assistant dirty-data left the product untouched (V14)" || fail "dirty-data mutated product"
+
+code -X DELETE "$REST/$DSKU" >/dev/null
 code -X DELETE "$REST/$HSKU" >/dev/null
 
 # ── RPC: happy paths only (Dioxus wraps failures as 500) ─────────────────────

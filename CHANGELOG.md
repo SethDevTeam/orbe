@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Dirty-data detection / D16 (C23, V14): `core/dirty.rs` deterministic detectors (duplicate
+  SKU, near-duplicate, typo via Levenshtein, mixed units via quantity parsing, absurd price)
+  producing `Proposal`s with evidence, confidence, provenance (`product:<id>` + field) and
+  `auto_applied = false`; flow `detect_dirty_data` is read-only; `GET /api/v1/assistant/dirty-data`
+  + server fn `dirty_data`. Benchmark corpus `database/seeds/dirty-benchmark.toon` (labelled
+  dirty products + decision prompts); `flow::dirty::benchmarks` asserts detector recall/
+  precision and rules-decision accuracy.
 - Orb + TLDR feedback / D17-D18 (C22): `core/feedback.rs` (11 feelings × 5 activities,
   `orb_state_for_task`, `confidence_label`, `Tldr`, `tldr_from_receipt`, `tldr_from_task`),
   `Receipt.latency_ms`, `ui/feedback.rs` (`Orb` with CSS core, progress ring, always-on

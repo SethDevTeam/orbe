@@ -10,9 +10,9 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    AdjustStockInput, AppContext, AuditEntry, Category, DecisionRequest, MovementKind, NewCategory,
-    NewProduct, NewSupplier, Product, Receipt, StockMovement, Supplier, Task, TaskFacts,
-    TaskRequest, UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, Category, DecisionRequest, DetectOptions,
+    MovementKind, NewCategory, NewProduct, NewSupplier, Product, Proposal, Receipt, StockMovement,
+    Supplier, Task, TaskFacts, TaskRequest, UndoInput,
 };
 use crate::flow::context::ContextRequest;
 use crate::flow::{self, DecisionOutcome, FlowError};
@@ -311,6 +311,14 @@ pub async fn list_audits() -> Result<Vec<AuditEntry>, ServerFnError> {
 #[get("/api/assistant/new-key")]
 pub async fn new_idempotency_key() -> Result<String, ServerFnError> {
     Ok(crate::core::new_id("ui"))
+}
+
+#[get("/api/assistant/dirty-data")]
+pub async fn dirty_data() -> Result<Vec<Proposal>, ServerFnError> {
+    let rt = runtime().await?;
+    flow::detect_dirty_data(rt.products.as_ref(), DetectOptions::default())
+        .await
+        .map_err(map_err)
 }
 
 #[post("/api/assistant/decisions")]

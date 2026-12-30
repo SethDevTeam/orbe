@@ -10,8 +10,8 @@ use axum::{
 };
 
 use crate::core::{
-    AdjustStockInput, AppContext, AuditEntry, DecisionRequest, Receipt, Task, TaskFacts,
-    TaskRequest, UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, DecisionRequest, DetectOptions, Proposal, Receipt,
+    Task, TaskFacts, TaskRequest, UndoInput,
 };
 use crate::flow::{self, context::ContextRequest, DecisionOutcome};
 use crate::gate::{Runtime, SystemClock};
@@ -33,6 +33,7 @@ pub fn router(state: AssistantState) -> Router {
         .route("/audits", get(list_audits))
         .route("/context", post(capture_context))
         .route("/decisions", post(decide))
+        .route("/dirty-data", get(dirty_data))
         .with_state(state)
 }
 
@@ -176,4 +177,11 @@ async fn decide(
     )
     .await?;
     Ok(Json(out))
+}
+
+/// D16: dirty-data proposals (read-only; never auto-corrected, V14).
+async fn dirty_data(State(s): State<AssistantState>) -> Result<Json<Vec<Proposal>>, ApiError> {
+    Ok(Json(
+        flow::detect_dirty_data(s.runtime.products.as_ref(), DetectOptions::default()).await?,
+    ))
 }
