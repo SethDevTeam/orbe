@@ -14,7 +14,9 @@ use super::surreal::{
     SurrealSupplierRepo,
 };
 use super::tracker::BrTaskTracker;
-use crate::core::StockMovement;
+use crate::core::{AppContext, ContextCache, StockMovement, CONTEXT_TTL_SECS};
+use chrono::{DateTime, Utc};
+use std::sync::Mutex;
 
 /// Concrete adapters backed by one shared SurrealDB handle.
 #[derive(Clone)]
@@ -26,7 +28,29 @@ pub struct Runtime {
     pub harness: Arc<SurrealHarnessStore>,
     /// `br` mirror when `ORBE_TASK_QUEUE=br`; local no-op ids otherwise.
     pub tracker: Arc<dyn TaskTracker>,
+    /// D14 snapshot cache: fresh for `CONTEXT_TTL_SECS`, invalidated on any mutation.
+    context_cache: Arc<Mutex<ContextCache>>,
     pub db: Arc<Surreal<Db>>,
+}
+
+impl Runtime {
+    /// Cached app-context snapshot if still fresh for `scope` (`route|search`).
+    pub fn cached_context(&self, scope: &str, now: DateTime<Utc>) -> Option<AppContext> {
+        self.context_cache
+            .lock()
+            .unwrap()
+            .fresh(scope, now, CONTEXT_TTL_SECS)
+            .cloned()
+    }
+
+    pub fn store_context(&self, scope: &str, ctx: AppContext) {
+        self.context_cache.lock().unwrap().store(scope, ctx);
+    }
+
+    /// Domain event hook: mutations invalidate the cached snapshot.
+    pub fn invalidate_context(&self) {
+        self.context_cache.lock().unwrap().invalidate();
+    }
 }
 
 impl Runtime {
@@ -67,6 +91,7 @@ impl Runtime {
             suppliers,
             harness,
             tracker,
+            context_cache: Arc::new(Mutex::new(ContextCache::new())),
             db,
         }
     }

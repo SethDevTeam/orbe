@@ -2,13 +2,15 @@
 
 use dioxus::prelude::*;
 
-use crate::core::{MovementKind, NewProduct, Product, StockMovement};
+use crate::core::{AppContext, DomNode, MovementKind, NewProduct, Product, StockMovement};
+use crate::flow::context::ContextRequest;
 use crate::ui::qty::{Keypad, Qty};
 use crate::ui::server_fns::{
-    adjust_stock as adjust_stock_fn, create_product as create_product_fn,
-    get_product as get_product_fn, list_alerts as list_alerts_fn,
-    list_categories as list_categories_fn, list_movements as list_movements_fn,
-    list_products as list_products_fn, list_suppliers as list_suppliers_fn,
+    adjust_stock as adjust_stock_fn, capture_app_context as capture_app_context_fn,
+    create_product as create_product_fn, get_product as get_product_fn,
+    list_alerts as list_alerts_fn, list_categories as list_categories_fn,
+    list_movements as list_movements_fn, list_products as list_products_fn,
+    list_suppliers as list_suppliers_fn,
 };
 
 type ProductsResource = Resource<Result<Vec<Product>, ServerFnError>>;
@@ -88,6 +90,7 @@ pub fn Inventory() -> Element {
             },
             _ => rsx! {},
         }
+        ContextIndicator { search: query().trim().to_string() }
         section { class: "o-card o-card--fill",
             header { class: "o-card__head",
                 div { class: "o-card__heading",
@@ -118,6 +121,51 @@ pub fn Inventory() -> Element {
                     },
                     Some(Err(e)) => rsx! { p { class: "o-error", "Error: {e}" } },
                     None => rsx! { p { "Cargando…" } },
+                }
+            }
+        }
+    }
+}
+
+/// D14 visible indicator: when the orbe reads app state, it says what it read
+/// and shows the privacy line. Visual capture stays off (opt-in only).
+#[component]
+fn ContextIndicator(search: String) -> Element {
+    let mut ctx = use_signal(|| Option::<AppContext>::None);
+    let mut busy = use_signal(|| false);
+
+    rsx! {
+        div { class: "o-context",
+            button {
+                class: "o-btn o-context__read",
+                r#type: "button",
+                "aria-label": "Leer contexto de la app",
+                disabled: busy(),
+                onclick: move |_| {
+                    let search = search.clone();
+                    spawn(async move {
+                        busy.set(true);
+                        let req = ContextRequest {
+                            route: "/inventory".into(),
+                            search: (!search.trim().is_empty()).then(|| search.trim().to_string()),
+                            dom: Some(DomNode {
+                                role: "main".into(),
+                                name: Some("Inventario".into()),
+                                children: vec![],
+                            }),
+                            ..Default::default()
+                        };
+                        if let Ok(c) = capture_app_context_fn(req).await {
+                            ctx.set(Some(c));
+                        }
+                        busy.set(false);
+                    });
+                },
+                if busy() { "Leyendo contexto…" } else { "👁 Leer contexto" }
+            }
+            if let Some(c) = ctx() {
+                p { class: "o-context__privacy", "role": "status", "aria-live": "polite",
+                    "{c.privacy_line}"
                 }
             }
         }

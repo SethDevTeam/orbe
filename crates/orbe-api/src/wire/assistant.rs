@@ -9,8 +9,10 @@ use axum::{
     Json, Router,
 };
 
-use crate::core::{AdjustStockInput, AuditEntry, Receipt, Task, TaskFacts, TaskRequest, UndoInput};
-use crate::flow;
+use crate::core::{
+    AdjustStockInput, AppContext, AuditEntry, Receipt, Task, TaskFacts, TaskRequest, UndoInput,
+};
+use crate::flow::{self, context::ContextRequest};
 use crate::gate::{Runtime, SystemClock};
 use crate::wire::inventory::ApiError;
 
@@ -28,6 +30,7 @@ pub fn router(state: AssistantState) -> Router {
         .route("/receipts/{id}", get(get_receipt))
         .route("/receipts/{id}/undo", post(undo))
         .route("/audits", get(list_audits))
+        .route("/context", post(capture_context))
         .with_state(state)
 }
 
@@ -40,15 +43,15 @@ async fn submit_task(
     Json(req): Json<TaskRequest>,
 ) -> Result<Json<Task>, ApiError> {
     let clock = SystemClock;
-    Ok(Json(
-        flow::submit_task(
-            s.runtime.harness.as_ref(),
-            s.runtime.tracker.as_ref(),
-            &clock,
-            req,
-        )
-        .await?,
-    ))
+    let task = flow::submit_task(
+        s.runtime.harness.as_ref(),
+        s.runtime.tracker.as_ref(),
+        &clock,
+        req,
+    )
+    .await?;
+    s.runtime.invalidate_context();
+    Ok(Json(task))
 }
 
 async fn get_task(
@@ -64,16 +67,16 @@ async fn update_task_facts(
     Json(facts): Json<TaskFacts>,
 ) -> Result<Json<Task>, ApiError> {
     let clock = SystemClock;
-    Ok(Json(
-        flow::update_task_facts(
-            s.runtime.harness.as_ref(),
-            s.runtime.tracker.as_ref(),
-            &clock,
-            &id,
-            facts,
-        )
-        .await?,
-    ))
+    let task = flow::update_task_facts(
+        s.runtime.harness.as_ref(),
+        s.runtime.tracker.as_ref(),
+        &clock,
+        &id,
+        facts,
+    )
+    .await?;
+    s.runtime.invalidate_context();
+    Ok(Json(task))
 }
 
 async fn apply_adjustment(
@@ -81,15 +84,15 @@ async fn apply_adjustment(
     Json(input): Json<AdjustStockInput>,
 ) -> Result<Json<Receipt>, ApiError> {
     let clock = SystemClock;
-    Ok(Json(
-        flow::apply_stock_adjustment(
-            s.runtime.products.as_ref(),
-            s.runtime.harness.as_ref(),
-            &clock,
-            input,
-        )
-        .await?,
-    ))
+    let receipt = flow::apply_stock_adjustment(
+        s.runtime.products.as_ref(),
+        s.runtime.harness.as_ref(),
+        &clock,
+        input,
+    )
+    .await?;
+    s.runtime.invalidate_context();
+    Ok(Json(receipt))
 }
 
 async fn get_receipt(
@@ -107,18 +110,52 @@ async fn undo(
     Json(input): Json<UndoInput>,
 ) -> Result<Json<Receipt>, ApiError> {
     let clock = SystemClock;
-    Ok(Json(
-        flow::undo_receipt(
-            s.runtime.products.as_ref(),
-            s.runtime.harness.as_ref(),
-            &clock,
-            &id,
-            input,
-        )
-        .await?,
-    ))
+    let receipt = flow::undo_receipt(
+        s.runtime.products.as_ref(),
+        s.runtime.harness.as_ref(),
+        &clock,
+        &id,
+        input,
+    )
+    .await?;
+    s.runtime.invalidate_context();
+    Ok(Json(receipt))
 }
 
 async fn list_audits(State(s): State<AssistantState>) -> Result<Json<Vec<AuditEntry>>, ApiError> {
     Ok(Json(flow::list_audits(s.runtime.harness.as_ref()).await?))
+}
+
+/// D14: frozen app-context snapshot, served from the short-lived cache when
+/// fresh for the same view scope.
+async fn capture_context(
+    State(s): State<AssistantState>,
+    Json(req): Json<ContextRequest>,
+) -> Result<Json<AppContext>, ApiError> {
+    let clock = SystemClock;
+    let scope = flow::context_scope(&req);
+    // Cache only plain page snapshots: consent, form, selection, DOM and visual
+    // requests must be evaluated per call (never reuse another request's data).
+    let cacheable = req.visual.is_none()
+        && req.form.is_none()
+        && req.selection.is_none()
+        && req.dom.is_none()
+        && req.consent.map(|c| c.app_context).unwrap_or(true)
+        && !req.route.trim().is_empty();
+    if cacheable {
+        if let Some(cached) = s.runtime.cached_context(&scope, chrono::Utc::now()) {
+            return Ok(Json(cached));
+        }
+    }
+    let ctx = flow::capture_context(
+        s.runtime.products.as_ref(),
+        s.runtime.harness.as_ref(),
+        &clock,
+        req,
+    )
+    .await?;
+    if cacheable {
+        s.runtime.store_context(&scope, ctx.clone());
+    }
+    Ok(Json(ctx))
 }

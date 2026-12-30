@@ -81,6 +81,22 @@ the typed `UndoAction` (inverse movement), verifies stock equals the receipt's `
 Task queue: tasks live in `task`; `br` is a best-effort mirror enabled with
 `ORBE_TASK_QUEUE=br` (default: local in-process ids, so dev/CI never mutate `.beads/`).
 
+### App context (D14)
+
+`core/context.rs` defines `AppContext` (route, visible entities, selection, open form,
+recent events/tasks, optional DOM/a11y subset, optional visual request) and the pure rules:
+`is_sensitive_field`/`redact_form` (credential + payment fields → `[redacted]`),
+`validate_visual_consent` (visual capture requires `consent.visual_capture`; default off),
+`trim_to_budget` (drops DOM → entities → oldest events → tasks until JSON fits the byte budget,
+default 4096) and `privacy_line`. `ContextCache` keeps the last snapshot fresh for
+`CONTEXT_TTL_SECS = 10` per scope (`route|search`) and is invalidated on any mutation
+(`Runtime::invalidate_context`, called by every write handler/server fn).
+
+`flow::capture_context` builds the snapshot from native state only (inventory list/search,
+harness audit trail + tasks) — no OS capture. Surfaces: `POST /api/v1/assistant/context`
+and server fn `capture_app_context` (`POST /api/assistant/context`); the inventory page shows
+a `ContextIndicator` with the visible affordance + privacy line.
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in

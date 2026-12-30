@@ -204,6 +204,22 @@ curl -s -X POST "$ASST/tasks" -H 'Content-Type: application/json' \
 curl -s "$ASST/tasks" | jqp "assert isinstance(d,list) and len(d)>=2" \
     && ok "assistant GET /tasks lists queued tasks" || fail "assistant task list failed"
 
+# D14 app context: snapshot + redaction + consent gate
+curl -s -X POST "$ASST/context" -H 'Content-Type: application/json' \
+    -d '{"route":"/inventory","search":"harness","form":{"name":"login","fields":[{"name":"name","value":"Harness"},{"name":"password","value":"hunter2"}]}}' \
+    | jqp "assert d['route']=='/inventory' and any(e['id']=='$HSKU' for e in d['visible_entities']) and d['redacted_fields']==['password'] and d['form']['fields'][1]['value']=='[redacted]' and 'captura visual: no' in d['privacy_line']" \
+    && ok "assistant context → snapshot with visible entities + redacted sensitive field" || fail "assistant context failed"
+c=$(code -X POST "$ASST/context" -H 'Content-Type: application/json' \
+    -d '{"route":"/inventory","visual":{"note":"pantalla"}}')
+[[ "$c" == "422" ]] && ok "assistant context visual without consent → 422" || fail "context visual consent → $c"
+curl -s -X POST "$ASST/context" -H 'Content-Type: application/json' \
+    -d '{"route":"/inventory","visual":{"note":"pantalla"},"consent":{"app_context":true,"visual_capture":true}}' \
+    | jqp "assert d['visual'] is not None and 'solicitada con permiso' in d['privacy_line']" \
+    && ok "assistant context visual with consent → included" || fail "context visual allowed failed"
+c=$(code -X POST "$ASST/context" -H 'Content-Type: application/json' \
+    -d '{"route":""}')
+[[ "$c" == "422" ]] && ok "assistant context empty route → 422" || fail "context empty route → $c"
+
 code -X DELETE "$REST/$HSKU" >/dev/null
 
 # ── RPC: happy paths only (Dioxus wraps failures as 500) ─────────────────────

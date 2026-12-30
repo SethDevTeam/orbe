@@ -10,9 +10,11 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    AdjustStockInput, AuditEntry, Category, MovementKind, NewCategory, NewProduct, NewSupplier,
-    Product, Receipt, StockMovement, Supplier, Task, TaskFacts, TaskRequest, UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, Category, MovementKind, NewCategory, NewProduct,
+    NewSupplier, Product, Receipt, StockMovement, Supplier, Task, TaskFacts, TaskRequest,
+    UndoInput,
 };
+use crate::flow::context::ContextRequest;
 use crate::flow::{self, FlowError};
 use crate::gate::{CategoryRepo, MovementLog, SupplierRepo};
 
@@ -195,14 +197,16 @@ pub async fn list_tasks() -> Result<Vec<Task>, ServerFnError> {
 #[post("/api/assistant/tasks")]
 pub async fn submit_task(req: TaskRequest) -> Result<Task, ServerFnError> {
     let rt = runtime().await?;
-    flow::submit_task(
+    let task = flow::submit_task(
         rt.harness.as_ref(),
         rt.tracker.as_ref(),
         &crate::gate::SystemClock,
         req,
     )
     .await
-    .map_err(map_err)
+    .map_err(map_err)?;
+    rt.invalidate_context();
+    Ok(task)
 }
 
 #[get("/api/assistant/tasks/{id}")]
@@ -216,7 +220,7 @@ pub async fn get_task(id: String) -> Result<Task, ServerFnError> {
 #[post("/api/assistant/tasks/{id}/facts")]
 pub async fn update_task_facts(id: String, facts: TaskFacts) -> Result<Task, ServerFnError> {
     let rt = runtime().await?;
-    flow::update_task_facts(
+    let task = flow::update_task_facts(
         rt.harness.as_ref(),
         rt.tracker.as_ref(),
         &crate::gate::SystemClock,
@@ -224,20 +228,24 @@ pub async fn update_task_facts(id: String, facts: TaskFacts) -> Result<Task, Ser
         facts,
     )
     .await
-    .map_err(map_err)
+    .map_err(map_err)?;
+    rt.invalidate_context();
+    Ok(task)
 }
 
 #[post("/api/assistant/stock-adjustments")]
 pub async fn apply_stock_adjustment(input: AdjustStockInput) -> Result<Receipt, ServerFnError> {
     let rt = runtime().await?;
-    flow::apply_stock_adjustment(
+    let receipt = flow::apply_stock_adjustment(
         rt.products.as_ref(),
         rt.harness.as_ref(),
         &crate::gate::SystemClock,
         input,
     )
     .await
-    .map_err(map_err)
+    .map_err(map_err)?;
+    rt.invalidate_context();
+    Ok(receipt)
 }
 
 #[get("/api/assistant/receipts/{id}")]
@@ -251,7 +259,7 @@ pub async fn get_receipt(id: String) -> Result<Option<Receipt>, ServerFnError> {
 #[post("/api/assistant/receipts/{id}/undo")]
 pub async fn undo_receipt(id: String, input: UndoInput) -> Result<Receipt, ServerFnError> {
     let rt = runtime().await?;
-    flow::undo_receipt(
+    let receipt = flow::undo_receipt(
         rt.products.as_ref(),
         rt.harness.as_ref(),
         &crate::gate::SystemClock,
@@ -259,7 +267,36 @@ pub async fn undo_receipt(id: String, input: UndoInput) -> Result<Receipt, Serve
         input,
     )
     .await
-    .map_err(map_err)
+    .map_err(map_err)?;
+    rt.invalidate_context();
+    Ok(receipt)
+}
+
+/// D14: capture the app context snapshot for the orbe (visible indicator when
+/// the UI shows it; visual capture only with explicit consent).
+#[post("/api/assistant/context")]
+pub async fn capture_app_context(req: ContextRequest) -> Result<AppContext, ServerFnError> {
+    let rt = runtime().await?;
+    let clock = crate::gate::SystemClock;
+    let scope = flow::context_scope(&req);
+    let cacheable = req.visual.is_none()
+        && req.form.is_none()
+        && req.selection.is_none()
+        && req.dom.is_none()
+        && req.consent.map(|c| c.app_context).unwrap_or(true)
+        && !req.route.trim().is_empty();
+    if cacheable {
+        if let Some(cached) = rt.cached_context(&scope, chrono::Utc::now()) {
+            return Ok(cached);
+        }
+    }
+    let ctx = flow::capture_context(rt.products.as_ref(), rt.harness.as_ref(), &clock, req)
+        .await
+        .map_err(map_err)?;
+    if cacheable {
+        rt.store_context(&scope, ctx.clone());
+    }
+    Ok(ctx)
 }
 
 #[get("/api/assistant/audits")]

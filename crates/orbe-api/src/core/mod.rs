@@ -10,6 +10,7 @@
 
 pub mod assistant;
 pub mod category;
+pub mod context;
 pub mod movement;
 pub mod product;
 pub mod supplier;
@@ -20,6 +21,11 @@ pub use assistant::{
     UndoHandle, UndoInput, HARD_CAP_SECS, LEASE_TTL_SECS,
 };
 pub use category::{Category, NewCategory};
+pub use context::{
+    is_sensitive_field, privacy_line, redact_form, trim_to_budget, validate_visual_consent,
+    AppContext, Consent, ContextCache, ContextEntity, ContextEvent, ContextSelection, ContextTask,
+    DomNode, FormField, FormState, VisualCapture, CONTEXT_BUDGET_BYTES, CONTEXT_TTL_SECS,
+};
 pub use movement::{MovementKind, NewMovement, StockMovement};
 pub use product::{NewProduct, Product};
 pub use supplier::{NewSupplier, Supplier};

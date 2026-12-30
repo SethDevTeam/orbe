@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- App context / D14 (`core/context.rs`, `flow/context.rs`): `AppContext` snapshot (route,
+  visible entities from inventory list/search, selection, open form, recent events + tasks,
+  optional DOM/a11y subset), sensitive-field redaction (`password`/`token`/`cvv`/… →
+  `[redacted]`), visual capture gated on `consent.visual_capture` (default off), byte budget
+  trimming (DOM → entities → events → tasks, default 4096 B), privacy line, `ContextCache`
+  (TTL 10 s per `route|search` scope, invalidated by every write). Surfaces:
+  `POST /api/v1/assistant/context`, server fn `capture_app_context`, and an inventory page
+  `ContextIndicator` with visible affordance + privacy line.
 - Assistant harness (P1.2): `core/assistant.rs` (deterministic `TaskState`, `TaskKind` budgets
   with 30 min hard cap, `Receipt`/`UndoHandle`/`Event`/`AuditEntry`/`Lease`), `flow/assistant.rs`
   (`apply_stock_adjustment` with `idempotency_key` replay, mandatory `dry_run`, lease `409`,
