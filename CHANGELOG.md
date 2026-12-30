@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Landing page (P3): `site/` — static, no framework/build/trackers: scroll-guided orb hero,
+  interactive reusable "needs your attention" demo (`site/demo.js`), the three questions,
+  modules, pilot CTA, ES/EN toggle; self-hosted OFL fonts; `site/README.md` Cloudflare Pages
+  setup (deploy pending credentials).
+- Login screen: branded `Entrar a Orbe` (orb hero + one-field card), `?next=` return to the
+  shared deep link, loading state and clear error message; unauthenticated HTML routes
+  redirect (303) there.
 - TUI (P2): `orbe tui` — ratatui yazi-style view over the same REST contract: product list
   with fuzzy filter (`/`), detail preview (price, stock bar, low-stock state), batch marks
   (`space`), batch stock adjust with dry-run preview and confirm (`a`: `in|out|adjust` → qty
@@ -23,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leases, idempotency, receipts and undo apply unchanged.
 
 ### Changed
+- Orb: 80 % opacity when idle, quickly fades to full opacity on hover/focus/click/drag
+  (app) and when active/scrolling/resolved (landing).
+- Plan (P2/P4): flexible, fully modular cloud backend (AWS or equivalent) behind the existing
+  `gate/ports` adapters, with AWS simulators (LocalStack/Moto) in tests.
+- Auth UX: unauthenticated HTML requests redirect to `/login` (303) instead of rendering
+  `error running server function: HTTP 401` — shared links now open the login form; API
+  endpoints still return JSON `401`. Only `/login` and static/PWA assets are public.
 - Single-scroll rule: the product list no longer scrolls on its own anywhere; `.o-main` is
   the only scroll surface per view with its overflow pill.
 - Brand `Orbe` now uses round **Poppins** (`--o-font-brand`); the orb is born from the brand

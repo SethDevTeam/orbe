@@ -121,6 +121,9 @@ the root, interactive bubble + handle only):
   **locked** — it only returns on an explicit call (`Llamar al orbe` handle) or a
   focus/app-reopen after **≥ 60 s**. A slow return animation (~1.8 s) glides it back to the
   default corner. Streak persists in `localStorage` (`orbe.orb`).
+- **Opacity:** the orb rests at **80 %** opacity when idle and snaps to **100 %** quickly
+  (~110 ms) on hover, focus, click/active, drag (`.dragging`) or while its popup is open; the
+  landing orb follows the same rule (80 % idle, 100 % while scrolling/active/resolved).
 - `aria-live` message always announced (`#o-orb-live`).
 
 ## 5. Typography

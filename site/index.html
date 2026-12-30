@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbe — el centro de control de tu negocio</title>
+  <meta name="description" content="Orbe te dice qué necesita tu atención y lo resuelve contigo. Inventario claro para pymes colombianas, con un orbe que opera, no un formulario.">
+  <meta name="theme-color" content="#0A0A0A">
+  <link rel="icon" href="./icon-192.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="orb" id="orb" aria-hidden="true">
+    <span class="orb__core"></span>
+    <span class="orb__glow"></span>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="Orbe">
+      <span class="brand__o" aria-hidden="true">O</span><span>rbe</span>
+    </a>
+    <nav class="nav" aria-label="Secciones">
+      <a href="#demo" data-i18n="nav.demo">Demo</a>
+      <a href="#preguntas" data-i18n="nav.questions">Preguntas</a>
+      <a href="#modulos" data-i18n="nav.modules">Módulos</a>
+      <a href="#empezar" data-i18n="nav.start">Empezar</a>
+      <button id="lang-toggle" class="lang" type="button" aria-label="Cambiar idioma / Switch language">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" id="inicio" aria-labelledby="hero-title">
+      <div class="orb-slot" aria-hidden="true"></div>
+      <p class="eyebrow" data-i18n="hero.eyebrow">Mission control para pymes</p>
+      <h1 id="hero-title" data-i18n="hero.title">¿Qué necesita tu atención ahora?</h1>
+      <p class="lead" data-i18n="hero.lead">Orbe te lo dice de un vistazo, te da la evidencia y lo resuelve contigo. El inventario primero; lo demás, después.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="#demo" data-i18n="hero.cta">Probar la demo</a>
+        <a class="btn btn--ghost" href="https://github.com/SethDevTeam/orbe" rel="noopener" data-i18n="hero.repo">Ver el código</a>
+      </div>
+      <p class="fineprint" data-i18n="hero.fine">Sin trackers. Sin formularios eternos. Un orbe y tres preguntas.</p>
+    </section>
+
+    <section class="section demo" id="demo" aria-labelledby="demo-title">
+      <header class="section__head">
+        <p class="eyebrow" data-i18n="demo.eyebrow">La demo es el pitch</p>
+        <h2 id="demo-title" data-i18n="demo.title">Mira qué necesita tu atención</h2>
+        <p class="section__sub" data-i18n="demo.sub">Tres cosas piden tu atención. Abre una, decide con la evidencia delante y mira cómo el orbe aprende.</p>
+      </header>
+      <div class="demo__grid">
+        <div class="panel" aria-live="polite">
+          <div class="panel__head">
+            <h3 data-i18n="demo.attention">Atención</h3>
+            <span class="badge" id="attention-count">3</span>
+          </div>
+          <ul class="attention" id="attention-list"></ul>
+          <p class="empty" id="attention-empty" hidden data-i18n="demo.empty">Nada urgente ahora. Respira.</p>
+        </div>
+        <div class="panel panel--decision" id="decision-panel">
+          <h3 data-i18n="demo.package">Paquete de decisión</h3>
+          <p class="muted" id="decision-hint" data-i18n="demo.hint">Elige algo de la lista para ver la pregunta, las opciones y la evidencia.</p>
+          <div id="decision-body" hidden></div>
+        </div>
+      </div>
+      <div class="demo__footer">
+        <p class="muted"><span data-i18n="demo.memory">Memoria de decisiones</span>: <span id="memory-count">0</span></p>
+        <button class="btn btn--ghost" id="demo-reset" type="button" data-i18n="demo.reset">Reiniciar demo</button>
+      </div>
+    </section>
+
+    <section class="section" id="preguntas" aria-labelledby="questions-title">
+      <header class="section__head">
+        <p class="eyebrow" data-i18n="questions.eyebrow">Tres preguntas</p>
+        <h2 id="questions-title" data-i18n="questions.title">Lo que Orbe responde de un vistazo</h2>
+      </header>
+      <ol class="questions">
+        <li>
+          <span class="num">01</span>
+          <div>
+            <h3 data-i18n="questions.q1">¿Qué necesita mi atención ahora?</h3>
+            <p data-i18n="questions.a1">Stock bajo, datos sucios y decisiones pendientes, ordenados por urgencia y con su evidencia.</p>
+          </div>
+        </li>
+        <li>
+          <span class="num">02</span>
+          <div>
+            <h3 data-i18n="questions.q2">¿Qué decisión está pendiente y con qué evidencia?</h3>
+            <p data-i18n="questions.a2">Opciones lado a lado, impacto, riesgo y una recomendación. Tú apruebas; nunca se muta nada a ciegas.</p>
+          </div>
+        </li>
+        <li>
+          <span class="num">03</span>
+          <div>
+            <h3 data-i18n="questions.q3">¿Qué está pasando en todo lo demás?</h3>
+            <p data-i18n="questions.a3">Inventario, movimientos, tareas del asistente y memoria de decisiones. Todo sobre el mismo contrato.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="section" id="modulos" aria-labelledby="modules-title">
+      <header class="section__head">
+        <p class="eyebrow" data-i18n="modules.eyebrow">Plataforma de módulos</p>
+        <h2 id="modules-title" data-i18n="modules.title">Un módulo a la vez, completo</h2>
+      </header>
+      <div class="modules">
+        <article class="module module--now">
+          <h3 data-i18n="modules.inventory">Inventario</h3>
+          <p data-i18n="modules.inventoryDesc">Productos, stock, alertas, imágenes y movimientos con undo. En la web, por API, CLI, TUI y MCP.</p>
+          <span class="tag" data-i18n="modules.now">Hoy</span>
+        </article>
+        <article class="module">
+          <h3 data-i18n="modules.billing">Facturación</h3>
+          <p data-i18n="modules.billingDesc">En camino: el mismo contrato de módulo y el mismo orbe.</p>
+          <span class="tag tag--soon" data-i18n="modules.soon">En camino</span>
+        </article>
+        <article class="module">
+          <h3 data-i18n="modules.transport">Transportes</h3>
+          <p data-i18n="modules.transportDesc">Parqueaderos, rutas y entregas. También en camino.</p>
+          <span class="tag tag--soon" data-i18n="modules.soon">En camino</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="section start" id="empezar" aria-labelledby="start-title">
+      <header class="section__head">
+        <p class="eyebrow" data-i18n="start.eyebrow">Precio y CTA</p>
+        <h2 id="start-title" data-i18n="start.title">Empieza gratis; la nube está en piloto</h2>
+        <p class="section__sub" data-i18n="start.sub">Self-host es gratis. La versión alojada con backups y soporte está en piloto con las primeras tiendas; escríbenos antes de que nosotros te escribamos a ti.</p>
+      </header>
+      <div class="actions actions--center">
+        <a class="btn btn--primary" href="https://github.com/SethDevTeam/orbe" rel="noopener" data-i18n="start.cta">Ver el repo</a>
+        <a class="btn btn--ghost" href="https://github.com/SethDevTeam/orbe/issues" rel="noopener" data-i18n="start.pilot">Pedir un piloto</a>
+      </div>
+      <p class="fineprint" data-i18n="start.fine">Código abierto (AGPL) · Sin números inventados · El precio se publica cuando lo midamos.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Orbe · <span data-i18n="footer.built">hecho con Rust, Dioxus y un orbe</span> · <a href="https://github.com/SethDevTeam/orbe" rel="noopener">GitHub</a></p>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

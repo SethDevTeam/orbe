@@ -256,58 +256,80 @@ pub fn Shell() -> Element {
     }
 }
 
-/// Minimal test-auth login (P1): posts the password to `/api/v1/auth/login`,
-/// receives the HttpOnly session cookie, then returns to the app.
+/// Login screen (P1 test auth): posts the password to `/api/v1/auth/login`,
+/// receives the HttpOnly session cookie, then returns to the requested page
+/// (`?next=…`, set by the server redirect) or home.
 #[component]
 pub fn Login() -> Element {
     let mut password = use_signal(String::new);
 
     rsx! {
-        section { class: "o-card",
-            header { class: "o-card__head",
-                h2 { class: "o-card__title", "Entrar" }
-            }
-            form {
-                class: "o-form",
-                onsubmit: move |e| {
-                    e.prevent_default();
-                    let pw = password.read().clone();
-                    async move {
-                        let pw_json = serde_json::to_string(&pw).unwrap_or_else(|_| "\"\"".into());
-                        let js = format!(
-                            r#"
-                            (async () => {{
-                              const out = document.getElementById('o-login-msg');
-                              try {{
-                                const r = await fetch('/api/v1/auth/login', {{
-                                  method: 'POST', credentials: 'include',
-                                  headers: {{ 'Content-Type': 'application/json' }},
-                                  body: JSON.stringify({{ password: {pw_json} }})
-                                }});
-                                if (r.ok) {{ location.href = '/'; }}
-                                else if (out) {{ out.textContent = 'Contraseña incorrecta'; }}
-                              }} catch (e) {{
-                                if (out) out.textContent = 'Error de red';
-                              }}
-                            }})();
-                            "#
-                        );
-                        let _ = document::eval(&js).await;
+        section { class: "o-login",
+            div { class: "o-login__orb", aria_hidden: "true" }
+            div { class: "o-login__card",
+                h2 { class: "o-login__title", "Entrar a Orbe" }
+                p { class: "o-login__sub", "Tu mission control del negocio. Una contraseña y adentro." }
+                form {
+                    class: "o-form",
+                    onsubmit: move |e| {
+                        e.prevent_default();
+                        let pw = password.read().clone();
+                        async move {
+                            let pw_json =
+                                serde_json::to_string(&pw).unwrap_or_else(|_| "\"\"".into());
+                            let js = format!(
+                                r#"
+                                (async () => {{
+                                  const out = document.getElementById('o-login-msg');
+                                  const btn = document.getElementById('o-login-btn');
+                                  const next = new URLSearchParams(location.search).get('next');
+                                  const safe = next && next.startsWith('/') && !next.startsWith('//')
+                                    && !next.startsWith('/login') ? next : '/';
+                                  try {{
+                                    if (btn) {{ btn.disabled = true; btn.textContent = 'Entrando…'; }}
+                                    const r = await fetch('/api/v1/auth/login', {{
+                                      method: 'POST', credentials: 'include',
+                                      headers: {{ 'Content-Type': 'application/json' }},
+                                      body: JSON.stringify({{ password: {pw_json} }})
+                                    }});
+                                    if (r.ok) {{ location.href = safe; }}
+                                    else {{
+                                      if (out) out.textContent = 'Contraseña incorrecta';
+                                      if (btn) {{ btn.disabled = false; btn.textContent = 'Entrar'; }}
+                                    }}
+                                  }} catch (e) {{
+                                    if (out) out.textContent = 'Error de red';
+                                    if (btn) {{ btn.disabled = false; btn.textContent = 'Entrar'; }}
+                                  }}
+                                }})();
+                                "#
+                            );
+                            let _ = document::eval(&js).await;
+                        }
+                    },
+                    label { "Contraseña"
+                        input {
+                            r#type: "password",
+                            name: "password",
+                            autocomplete: "current-password",
+                            autofocus: true,
+                            placeholder: "••••••",
+                            value: "{password}",
+                            oninput: move |e| password.set(e.value()),
+                        }
                     }
-                },
-                label { "Contraseña"
-                    input {
-                        r#type: "password",
-                        name: "password",
-                        autocomplete: "current-password",
-                        value: "{password}",
-                        oninput: move |e| password.set(e.value()),
+                    p { id: "o-login-msg", class: "o-error", role: "alert" }
+                    button {
+                        id: "o-login-btn",
+                        class: "o-btn o-btn--primary",
+                        r#type: "submit",
+                        "Entrar"
                     }
                 }
-                p { id: "o-login-msg", class: "o-error" }
-                button { class: "o-btn o-btn--primary", r#type: "submit", "Entrar" }
+                p { class: "o-card__meta o-login__note",
+                    "Auth de prueba P1: ORBE_PASSWORD (por defecto 123)."
+                }
             }
-            p { class: "o-card__meta", "Auth de prueba P1: ORBE_PASSWORD (por defecto 123)." }
         }
     }
 }

@@ -39,6 +39,10 @@ Nav: `Inicio · Inventario · Nuevo · Entrar` (topbar links). Mobile-first, flu
 ### Auth (test-grade, P1)
 - Every `/api/*` call except `/api/v1/auth/*` needs a session cookie (`orbe_session`, HttpOnly,
   SameSite=Lax, in-memory) or the `x-orbe-password` header (CLI/smoke).
+- Unauthenticated HTML page requests (`GET /`, `/inventory`, `/inventory/{id}`, `/inventory/new`)
+  redirect `303 → /login`; only `/login` and static/PWA assets are public, so a shared link
+  lands on the login form instead of surfacing server-function 401 errors. API calls keep
+  returning JSON `401`.
 - `/login` posts the password to `/api/v1/auth/login` and redirects to `/`; wrong password shows
   `Contraseña incorrecta`. `POST /api/v1/auth/logout` revokes the session. `ORBE_PASSWORD`
   overrides the default `123`; sessions die on restart. Not a production auth system.

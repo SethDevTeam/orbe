@@ -91,21 +91,72 @@ async fn status(State(auth): State<Arc<AuthState>>, req: Request) -> Json<Status
     })
 }
 
+/// Paths that stay reachable without a session: the login page itself plus the
+/// static/PWA assets needed to render it.
+fn is_public_page(path: &str) -> bool {
+    matches!(
+        path,
+        "/login"
+            | "/main.css"
+            | "/sw.js"
+            | "/manifest.json"
+            | "/icon-192.svg"
+            | "/icon-512.svg"
+            | "/favicon.ico"
+            | "/robots.txt"
+    ) || path.starts_with("/assets/")
+        || path.starts_with("/fonts/")
+        || path.starts_with("/wasm/") // dev/dx build module path
+}
+
+/// Percent-encode the post-login destination carried in `/login?next=…`.
+fn redirect_encoding(target: &str) -> String {
+    target
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 /// Middleware: every `/api/*` request except `/api/v1/auth/*` needs a valid
-/// session cookie or the password header. Non-API paths (SSR shell, assets)
-/// pass through; data endpoints still authorize.
+/// session cookie or the password header. Unauthenticated HTML page requests
+/// (e.g. a shared link) are redirected to `/login` so the app never renders
+/// server-function 401 errors. Public assets and `/login` pass through.
 pub async fn require_auth(
     State(auth): State<Arc<AuthState>>,
     req: Request,
     next: Next,
 ) -> Response {
     let path = req.uri().path();
-    let protected = path.starts_with("/api/") && !path.starts_with("/api/v1/auth/");
-    if !protected {
-        return next.run(req).await;
-    }
     let token = cookie_value(&req, COOKIE_NAME);
     let pw = header_password(&req);
+
+    if !path.starts_with("/api/") {
+        let is_page = matches!(req.method().as_str(), "GET" | "HEAD");
+        if !is_page || is_public_page(path) || auth.authorize(token.as_deref(), pw.as_deref()) {
+            return next.run(req).await;
+        }
+        let next = redirect_encoding(
+            req.uri()
+                .path_and_query()
+                .map(|p| p.as_str())
+                .unwrap_or("/"),
+        );
+        return (
+            StatusCode::SEE_OTHER,
+            [(header::LOCATION, format!("/login?next={next}"))],
+        )
+            .into_response();
+    }
+
+    if path.starts_with("/api/v1/auth/") {
+        return next.run(req).await;
+    }
     if auth.authorize(token.as_deref(), pw.as_deref()) {
         next.run(req).await
     } else {
@@ -114,5 +165,39 @@ pub async fn require_auth(
             Json(serde_json::json!({ "error": "authentication required" })),
         )
             .into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_public_page, redirect_encoding};
+
+    #[test]
+    fn redirect_target_is_percent_encoded() {
+        assert_eq!(redirect_encoding("/"), "%2F");
+        assert_eq!(redirect_encoding("/inventory/A001"), "%2Finventory%2FA001");
+        assert_eq!(
+            redirect_encoding("/inventory?q=coca%20cola&x=1"),
+            "%2Finventory%3Fq%3Dcoca%2520cola%26x%3D1"
+        );
+    }
+
+    #[test]
+    fn public_pages_cover_login_and_assets_only() {
+        for p in [
+            "/login",
+            "/main.css",
+            "/sw.js",
+            "/manifest.json",
+            "/assets/orbe-api.js",
+            "/wasm/orbe-api.js",
+            "/fonts/Poppins.woff2",
+            "/icon-192.svg",
+        ] {
+            assert!(is_public_page(p), "{p} should be public");
+        }
+        for p in ["/", "/inventory", "/inventory/A001", "/inventory/new"] {
+            assert!(!is_public_page(p), "{p} should require login");
+        }
     }
 }

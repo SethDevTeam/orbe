@@ -209,16 +209,18 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
   ✅ `orbe mcp` stdio (JSON-RPC 2.0: `initialize`/`ping`/`tools/list`/`tools/call`, 10 tools + `schema`, mismos leases/recibos/undo); ⏳ tokens con scopes por entidad/tenant (P4).
 - [ ] **Conector de escritorio opcional** (estilo DeskDive MCP): ojos/manos para apps nativas con Confirm local, pausa por input, HUD fuera de captura y audit; apagado por defecto; nunca reemplaza el contexto nativo de la app.
 - [ ] Importador con `ontology-anything` (si pasa el eval P1) para statements/catálogos → candidatos con procedencia y confirmación.
-- [ ] Split de crates (`core/flow/surreal/server/cli/tui`) → V1/V7 por compilador.
+- [ ] Split de crates (`core/flow/surreal/server/cli/tui`) → V1/V7 por compilador; preparar la frontera de adaptadores para backend flexible/cloud (AWS y equivalentes) — ver P4.
 - [ ] Demos de terminal con VHS (`.tape` versionados en `docs/assets/` + receta `just demo-gif`); README incrusta el GIF.
 
 ### P3 — Landing + órbita pública
 - [ ] `site/` → Cloudflare Pages, sin framework, con el **orbe como hero** (§7).
-- [ ] Demo interactivo de "necesita tu atención" reutilizable en el deck semanal.
+  ✅ `site/` estático (HTML/CSS/JS mínimo, sin build, sin trackers) con orbe hero que sigue el scroll, las tres preguntas, módulos, CTA/piloto y ES/EN; `site/demo.js` reutilizable; `site/README.md` con deploy Pages; ⏳ publicar en Cloudflare Pages (requiere credenciales).
+- [x] Demo interactivo de "necesita tu atención" reutilizable en el deck semanal. (`site/demo.js` expone `initAttentionDemo(root)` + evento `orbe:resolved`; 3 paquetes con evidencia/riesgo/recomendación y memoria incremental)
 - [ ] Pasar landing por `impeccable`/`unslop-anything` antes de publicar; comunicar confianza estilo Clatri (confirmación, procedencia, privacidad).
 - [ ] Evaluar `README.en.md` (ES principal; EN para audiencia OSS) con la misma evidence policy.
 
 ### P4 — Negocio alojado
+- [ ] **Backend flexible y modular para cloud** (AWS y equivalentes): los puertos ya separan `core/flow` de la persistencia (`gate/ports`); el runtime debe poder cambiar de adaptador por entorno sin tocar `flow` ni el contrato de módulo — SurrealDB local/kv-mem en dev, y adaptadores cloud enchufables (p. ej. AWS RDS/Aurora, DynamoDB, S3 para imágenes, SQS/EventBridge para tareas/eventos, Secrets Manager) para despliegue gestionado; configuración explícita por variables/entorno, sin lock-in de un solo proveedor y misma superficie UI/API/CLI/TUI/MCP. En tests, usar simuladores AWS locales (LocalStack o Moto) para los adaptadores cloud, más los fakes existentes para lógica pura; documentar matriz adaptador/entorno y costos operativos en `docs/ARCHITECTURE.md`/`docs/PLAN.md`.
 - [ ] Hosting por tenant, backups, migraciones, restore probado.
 - [ ] Seguridad por capas inspirada en Clatri: auth + 2FA, JWT/RLS por tenant/entidad, separación backend/DB/storage, cifrado, app lock; tokens MCP/API con scopes y revocación.
 - [ ] Precios y uso transparentes (lección reviews Clatri): sin créditos sorpresa, consumo/costo visible por tarea, avisos antes de agotar límites, soporte rápido.

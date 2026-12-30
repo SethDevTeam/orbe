@@ -46,6 +46,13 @@ dev:
     @printf '  \033[96mhttp://localhost:8080\033[0m\n  \033[90mjust open · just smoke · Ctrl+C\033[0m\n\n'
     cd {{_crate}} && dx serve
 
+[group('dev')]
+[doc('serve static landing page (site/) → http://localhost:4173')]
+site:
+    @just _h '▶' 'site'
+    @printf '  \033[96mhttp://localhost:4173\033[0m\n\n'
+    cd site && python3 -m http.server 4173
+
 # ── lifecycle ────────────────────────────────────────────────────────────────
 [group('lifecycle')]
 [doc('cargo build (server)')]

@@ -42,6 +42,7 @@ Trabajamos en `develop`; `main` es la rama estable. Los cambios: [`CHANGELOG.md`
 | Correr la app | [Inicio rápido](#inicio-rapido) |
 | Entender el código | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | Ver el diseño | [`docs/DESIGN.md`](docs/DESIGN.md) · [`docs/UX.md`](docs/UX.md) |
+| Ver la landing (P3) | [`site/`](site/README.md) — estática, sin build |
 | Ver el contrato del producto | [`SPEC.md`](SPEC.md) |
 | Saber qué sigue | [`docs/PLAN.md`](docs/PLAN.md) |
 | Entender el modelo de negocio | [`docs/business/BUSINESS.md`](docs/business/BUSINESS.md) |
