@@ -806,6 +806,32 @@ mod tests {
             async fn get_task(&self, id: &str) -> Result<Task, RepoError> {
                 self.0.get_task(id).await
             }
+            async fn save_package(
+                &self,
+                p: &crate::core::DecisionPackage,
+            ) -> Result<(), RepoError> {
+                self.0.save_package(p).await
+            }
+            async fn get_package(
+                &self,
+                id: &str,
+            ) -> Result<Option<crate::core::DecisionPackage>, RepoError> {
+                self.0.get_package(id).await
+            }
+            async fn list_packages(&self) -> Result<Vec<crate::core::DecisionPackage>, RepoError> {
+                self.0.list_packages().await
+            }
+            async fn append_decision(
+                &self,
+                e: &crate::core::DecisionMemoryEntry,
+            ) -> Result<(), RepoError> {
+                self.0.append_decision(e).await
+            }
+            async fn list_decisions(
+                &self,
+            ) -> Result<Vec<crate::core::DecisionMemoryEntry>, RepoError> {
+                self.0.list_decisions().await
+            }
             async fn acquire_lease(
                 &self,
                 resource: &str,

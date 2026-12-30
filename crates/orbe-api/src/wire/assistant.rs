@@ -10,10 +10,11 @@ use axum::{
 };
 
 use crate::core::{
-    AdjustStockInput, AppContext, AuditEntry, DecisionRequest, DetectOptions, Proposal, Receipt,
-    Task, TaskFacts, TaskRequest, UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, DecisionMemoryEntry, DecisionPackage,
+    DecisionRequest, DetectOptions, NewDecisionPackage, Proposal, Receipt, ResolveDecision, Task,
+    TaskFacts, TaskRequest, UndoInput,
 };
-use crate::flow::{self, context::ContextRequest, DecisionOutcome};
+use crate::flow::{self, context::ContextRequest, DecisionOutcome, HomeView};
 use crate::gate::{Runtime, SystemClock};
 use crate::wire::inventory::ApiError;
 
@@ -34,6 +35,9 @@ pub fn router(state: AssistantState) -> Router {
         .route("/context", post(capture_context))
         .route("/decisions", post(decide))
         .route("/dirty-data", get(dirty_data))
+        .route("/home", get(home))
+        .route("/packages", post(create_package))
+        .route("/packages/{id}/resolve", post(resolve_package))
         .with_state(state)
 }
 
@@ -184,4 +188,37 @@ async fn dirty_data(State(s): State<AssistantState>) -> Result<Json<Vec<Proposal
     Ok(Json(
         flow::detect_dirty_data(s.runtime.products.as_ref(), DetectOptions::default()).await?,
     ))
+}
+
+/// T45: mission-control home (attention + packages + decision memory).
+async fn home(State(s): State<AssistantState>) -> Result<Json<HomeView>, ApiError> {
+    Ok(Json(
+        flow::build_home(
+            s.runtime.products.as_ref(),
+            s.runtime.harness.as_ref(),
+            DetectOptions::default(),
+        )
+        .await?,
+    ))
+}
+
+async fn create_package(
+    State(s): State<AssistantState>,
+    Json(req): Json<NewDecisionPackage>,
+) -> Result<Json<DecisionPackage>, ApiError> {
+    let clock = SystemClock;
+    Ok(Json(
+        flow::create_package(s.runtime.harness.as_ref(), &clock, req).await?,
+    ))
+}
+
+async fn resolve_package(
+    State(s): State<AssistantState>,
+    Path(id): Path<String>,
+    Json(req): Json<ResolveDecision>,
+) -> Result<Json<(DecisionPackage, DecisionMemoryEntry)>, ApiError> {
+    let clock = SystemClock;
+    let out = flow::resolve_decision_package(s.runtime.harness.as_ref(), &clock, &id, req).await?;
+    s.runtime.invalidate_context();
+    Ok(Json(out))
 }

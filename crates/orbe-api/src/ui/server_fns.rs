@@ -10,12 +10,13 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    AdjustStockInput, AppContext, AuditEntry, Category, DecisionRequest, DetectOptions,
-    MovementKind, NewCategory, NewProduct, NewSupplier, Product, Proposal, Receipt, StockMovement,
-    Supplier, Task, TaskFacts, TaskRequest, UndoInput,
+    AdjustStockInput, AppContext, AuditEntry, Category, DecisionMemoryEntry, DecisionPackage,
+    DecisionRequest, DetectOptions, MovementKind, NewCategory, NewDecisionPackage, NewProduct,
+    NewSupplier, Product, Proposal, Receipt, ResolveDecision, StockMovement, Supplier, Task,
+    TaskFacts, TaskRequest, UndoInput,
 };
 use crate::flow::context::ContextRequest;
-use crate::flow::{self, DecisionOutcome, FlowError};
+use crate::flow::{self, DecisionOutcome, FlowError, HomeView};
 use crate::gate::{CategoryRepo, MovementLog, SupplierRepo};
 
 #[cfg(feature = "server")]
@@ -319,6 +320,40 @@ pub async fn dirty_data() -> Result<Vec<Proposal>, ServerFnError> {
     flow::detect_dirty_data(rt.products.as_ref(), DetectOptions::default())
         .await
         .map_err(map_err)
+}
+
+#[get("/api/assistant/home")]
+pub async fn home() -> Result<HomeView, ServerFnError> {
+    let rt = runtime().await?;
+    flow::build_home(
+        rt.products.as_ref(),
+        rt.harness.as_ref(),
+        DetectOptions::default(),
+    )
+    .await
+    .map_err(map_err)
+}
+
+#[post("/api/assistant/packages")]
+pub async fn create_package(req: NewDecisionPackage) -> Result<DecisionPackage, ServerFnError> {
+    let rt = runtime().await?;
+    flow::create_package(rt.harness.as_ref(), &crate::gate::SystemClock, req)
+        .await
+        .map_err(map_err)
+}
+
+#[post("/api/assistant/packages/{id}/resolve")]
+pub async fn resolve_package(
+    id: String,
+    req: ResolveDecision,
+) -> Result<(DecisionPackage, DecisionMemoryEntry), ServerFnError> {
+    let rt = runtime().await?;
+    let out =
+        flow::resolve_decision_package(rt.harness.as_ref(), &crate::gate::SystemClock, &id, req)
+            .await
+            .map_err(map_err)?;
+    rt.invalidate_context();
+    Ok(out)
 }
 
 #[post("/api/assistant/decisions")]

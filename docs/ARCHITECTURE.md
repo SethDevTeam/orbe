@@ -150,6 +150,20 @@ Benchmark (T43): `database/seeds/dirty-benchmark.toon` holds labelled product ro
 labelled decision prompts; `flow::dirty::benchmarks` asserts detector recall/precision and the
 rules decision floor accuracy (prints metrics).
 
+## Home: attention, decision packages, decision memory (T45)
+
+`core/home.rs` holds deterministic attention ordering (`LowStock` → `TaskDecision` →
+`DirtyData`, severity then subject), `DecisionPackage` (question, options with impact/evidence/
+risk, recommendation, risk, status `pending|approved|rejected|deferred`), `resolve_package`
+(approved requires an option key; rejected/deferred carry none; re-resolve is a conflict) and
+`DecisionMemoryEntry` (every resolution keeps question/choice/actor/time). `flow/home.rs`:
+`build_home` (products + dirty proposals + tasks → attention; packages; memory),
+`create_package`, `resolve_decision_package`. Persistence via `HarnessStore`
+(`package`/`decision` tables); surfaces: `GET /api/v1/assistant/home`,
+`POST /api/v1/assistant/packages`, `POST /api/v1/assistant/packages/{id}/resolve` and matching
+server fns; the `/` Home page renders the attention list, decision cards with approve/defer,
+and decision memory.
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in

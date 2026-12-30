@@ -10,9 +10,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::core::{
-    AuditEntry, Category, DecisionError, DecisionRequest, DecisionResponse, Lease, MovementKind,
-    NewCategory, NewMovement, NewProduct, NewSupplier, Product, Receipt, StockMovement, Supplier,
-    Task, TaskState,
+    AuditEntry, Category, DecisionError, DecisionMemoryEntry, DecisionPackage, DecisionRequest,
+    DecisionResponse, Lease, MovementKind, NewCategory, NewMovement, NewProduct, NewSupplier,
+    Product, Receipt, StockMovement, Supplier, Task, TaskState,
 };
 
 /// Domain error from a port call. Surreal-specific errors map to one of these.
@@ -96,6 +96,12 @@ pub trait HarnessStore: Send + Sync {
     async fn save_task(&self, task: &Task) -> Result<(), RepoError>;
     async fn list_tasks(&self) -> Result<Vec<Task>, RepoError>;
     async fn get_task(&self, id: &str) -> Result<Task, RepoError>;
+    // T45: decision packages + decision memory.
+    async fn save_package(&self, pkg: &DecisionPackage) -> Result<(), RepoError>;
+    async fn get_package(&self, id: &str) -> Result<Option<DecisionPackage>, RepoError>;
+    async fn list_packages(&self) -> Result<Vec<DecisionPackage>, RepoError>;
+    async fn append_decision(&self, entry: &DecisionMemoryEntry) -> Result<(), RepoError>;
+    async fn list_decisions(&self) -> Result<Vec<DecisionMemoryEntry>, RepoError>;
     /// Atomically acquire the lease on `resource`. `Ok(None)` means another
     /// holder has an active (unexpired) lease — caller must return 409.
     async fn acquire_lease(

@@ -10,7 +10,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use super::ports::{HarnessStore, RepoError, TaskTracker};
-use crate::core::{AuditEntry, Lease, Receipt, Task, TaskState};
+use crate::core::{
+    AuditEntry, DecisionMemoryEntry, DecisionPackage, Lease, Receipt, Task, TaskState,
+};
 
 #[derive(Default)]
 pub struct MemoryHarnessStore {
@@ -18,6 +20,8 @@ pub struct MemoryHarnessStore {
     audits: Mutex<Vec<AuditEntry>>,
     tasks: Mutex<Vec<Task>>,
     leases: Mutex<Vec<Lease>>,
+    packages: Mutex<Vec<DecisionPackage>>,
+    decisions: Mutex<Vec<DecisionMemoryEntry>>,
 }
 
 #[async_trait]
@@ -81,6 +85,38 @@ impl HarnessStore for MemoryHarnessStore {
             .find(|t| t.id == id)
             .cloned()
             .ok_or_else(|| RepoError::NotFound(format!("task:{id}")))
+    }
+
+    async fn save_package(&self, pkg: &DecisionPackage) -> Result<(), RepoError> {
+        let mut list = self.packages.lock().unwrap();
+        match list.iter_mut().find(|p| p.id == pkg.id) {
+            Some(existing) => *existing = pkg.clone(),
+            None => list.push(pkg.clone()),
+        }
+        Ok(())
+    }
+
+    async fn get_package(&self, id: &str) -> Result<Option<DecisionPackage>, RepoError> {
+        Ok(self
+            .packages
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned())
+    }
+
+    async fn list_packages(&self) -> Result<Vec<DecisionPackage>, RepoError> {
+        Ok(self.packages.lock().unwrap().clone())
+    }
+
+    async fn append_decision(&self, entry: &DecisionMemoryEntry) -> Result<(), RepoError> {
+        self.decisions.lock().unwrap().push(entry.clone());
+        Ok(())
+    }
+
+    async fn list_decisions(&self) -> Result<Vec<DecisionMemoryEntry>, RepoError> {
+        Ok(self.decisions.lock().unwrap().clone())
     }
 
     async fn acquire_lease(

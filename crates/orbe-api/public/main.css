@@ -532,6 +532,11 @@ a { color: inherit; text-decoration: none; }
   color: var(--o-text-muted);
 }
 
+/* T45 decision package card */
+.o-decision { padding: 8px 0; border-bottom: 1px solid var(--o-surface-2); }
+.o-decision:last-child { border-bottom: 0; }
+.o-decision__actions { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+
 /* D17 orb + D18 TLDR */
 .o-orb-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: var(--o-space); }
 .o-orb-wrap { display: flex; align-items: center; gap: 10px; }

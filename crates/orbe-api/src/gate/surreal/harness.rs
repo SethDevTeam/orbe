@@ -11,7 +11,7 @@ use surrealdb::types::{RecordId, SurrealValue};
 use surrealdb::Surreal;
 
 use super::super::ports::{HarnessStore, RepoError};
-use crate::core::{AuditEntry, Lease, Receipt, Task};
+use crate::core::{AuditEntry, DecisionMemoryEntry, DecisionPackage, Lease, Receipt, Task};
 
 /// Minimal row for tables whose JSON lives in a single `data` column.
 #[derive(Debug, Serialize, Deserialize, SurrealValue)]
@@ -216,6 +216,50 @@ impl HarnessStore for SurrealHarnessStore {
             Some(data) => parse_json(&data),
             None => Err(RepoError::NotFound(format!("task:{id}"))),
         }
+    }
+
+    async fn save_package(&self, pkg: &DecisionPackage) -> Result<(), RepoError> {
+        let data = to_json(pkg)?;
+        self.save_payload("package", &pkg.id, &data).await
+    }
+
+    async fn get_package(&self, id: &str) -> Result<Option<DecisionPackage>, RepoError> {
+        match self.get_payload("package", id).await? {
+            Some(data) => parse_json(&data).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    async fn list_packages(&self) -> Result<Vec<DecisionPackage>, RepoError> {
+        let rows: Vec<PayloadRow> = self
+            .db
+            .query("SELECT * FROM package ORDER BY at ASC")
+            .await
+            .map_err(map_db_err)?
+            .take(0)
+            .map_err(map_db_err)?;
+        rows.iter().map(|r| parse_json(&r.data)).collect()
+    }
+
+    async fn append_decision(&self, entry: &DecisionMemoryEntry) -> Result<(), RepoError> {
+        let data = to_json(entry)?;
+        self.db
+            .query("CREATE decision SET data = $data")
+            .bind(("data", data))
+            .await
+            .map_err(map_db_err)?;
+        Ok(())
+    }
+
+    async fn list_decisions(&self) -> Result<Vec<DecisionMemoryEntry>, RepoError> {
+        let rows: Vec<PayloadRow> = self
+            .db
+            .query("SELECT * FROM decision ORDER BY at ASC")
+            .await
+            .map_err(map_db_err)?
+            .take(0)
+            .map_err(map_db_err)?;
+        rows.iter().map(|r| parse_json(&r.data)).collect()
     }
 
     async fn acquire_lease(

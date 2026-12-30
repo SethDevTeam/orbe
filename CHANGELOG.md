@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Mission-control home / T45: `core/home.rs` (`AttentionKind`, `build_attention`,
+  `DecisionPackage`/`DecisionOption`/`DecisionStatus`, `resolve_package`,
+  `DecisionMemoryEntry`), `flow/home.rs` (`build_home`, `create_package`,
+  `resolve_decision_package`), Surreal `package`/`decision` tables, REST
+  `GET /api/v1/assistant/home`, `POST /api/v1/assistant/packages`,
+  `POST /api/v1/assistant/packages/{id}/resolve` + matching server fns; Home page renders
+  attention, decision cards (approve recommendation / defer) and decision memory.
 - `orbe` CLI (T46): `products`, `alerts`, `adjust` (with `--dry-run`, `--reason`, `--actor`),
   `undo`, `tasks`, `task <title>` (with `--kind`, `--estimated`, `--approval`), `dirty`,
   `context`, `ask <prompt> <option>...` — same module contract as UI/REST, `--json` for

@@ -14,6 +14,7 @@ pub mod context;
 pub mod decision;
 pub mod dirty;
 pub mod feedback;
+pub mod home;
 pub mod movement;
 pub mod product;
 pub mod supplier;
@@ -40,6 +41,10 @@ pub use dirty::{
 pub use feedback::{
     confidence_label, orb_state_for_task, tldr_from_receipt, tldr_from_task, OrbActivity, OrbFeel,
     OrbState, Tldr,
+};
+pub use home::{
+    build_attention, resolve_package, AttentionItem, AttentionKind, DecisionMemoryEntry,
+    DecisionOption, DecisionPackage, DecisionStatus, NewDecisionPackage, ResolveDecision,
 };
 pub use movement::{MovementKind, NewMovement, StockMovement};
 pub use product::{NewProduct, Product};

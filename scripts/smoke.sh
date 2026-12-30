@@ -260,6 +260,21 @@ curl -s "$RPC/$RSKU/movements" | jqp "assert isinstance(d,list) and len(d)>=1" \
 
 code -X DELETE "$RPC/$RSKU" >/dev/null && ok "RPC delete_product" || fail "RPC delete_product"
 
+# ── Home: decision packages + decision memory (T45) ──────────────────────────
+PKGID=$(curl -s -X POST "$ASST/packages" -H 'Content-Type: application/json' \
+    -d '{"question":"¿Reponer Jabon?","options":[{"key":"reponer","label":"Reponer","impact":"sube stock","evidence":["stock 6 <= min 8"],"risk":"bajo"},{"key":"ignorar","label":"Ignorar","impact":"sin cambio","risk":"alto"}],"recommendation":"reponer","risk":"bajo"}' \
+    | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))")
+[[ -n "$PKGID" ]] && ok "home POST /packages → pending package" || fail "home create package"
+curl -s -X POST "$ASST/packages/$PKGID/resolve" -H 'Content-Type: application/json' \
+    -d '{"status":"approved","choice":"reponer","actor":"smoke"}' \
+    | jqp "assert d[0]['status']=='approved' and d[1]['choice']=='reponer'" \
+    && ok "home resolve package → approved + memory entry" || fail "home resolve package"
+c=$(code -X POST "$ASST/packages/$PKGID/resolve" -H 'Content-Type: application/json' \
+    -d '{"status":"deferred","actor":"smoke"}')
+[[ "$c" == "409" ]] && ok "home re-resolve → 409" || fail "home re-resolve → $c"
+curl -s "$ASST/home" | jqp "assert any(m['package_id']=='$PKGID' for m in d['memory']) and isinstance(d['attention'],list) and isinstance(d['packages'],list)" \
+    && ok "home GET /home → attention + packages + decision memory" || fail "home snapshot"
+
 # ── CLI over the same contract (T46) ─────────────────────────────────────────
 if [[ -x "$ORBE_BIN" ]]; then
     CSKU="cli-$$"

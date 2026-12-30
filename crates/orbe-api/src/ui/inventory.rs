@@ -3,8 +3,9 @@
 use dioxus::prelude::*;
 
 use crate::core::{
-    orb_state_for_task, tldr_from_receipt, tldr_from_task, AdjustStockInput, AppContext, DomNode,
-    MovementKind, NewProduct, OrbState, Product, Receipt, StockMovement, UndoInput,
+    orb_state_for_task, tldr_from_receipt, tldr_from_task, AdjustStockInput, AppContext,
+    DecisionStatus, DomNode, MovementKind, NewProduct, OrbState, Product, Receipt, ResolveDecision,
+    StockMovement, UndoInput,
 };
 use crate::flow::context::ContextRequest;
 use crate::ui::feedback::{Orb, TldrView};
@@ -12,11 +13,11 @@ use crate::ui::qty::{Keypad, Qty};
 use crate::ui::server_fns::{
     apply_stock_adjustment as apply_stock_adjustment_fn,
     capture_app_context as capture_app_context_fn, create_product as create_product_fn,
-    get_product as get_product_fn, list_alerts as list_alerts_fn,
+    get_product as get_product_fn, home as home_fn, list_alerts as list_alerts_fn,
     list_categories as list_categories_fn, list_movements as list_movements_fn,
     list_products as list_products_fn, list_suppliers as list_suppliers_fn,
     list_tasks as list_tasks_fn, new_idempotency_key as new_key_fn,
-    undo_receipt as undo_receipt_fn,
+    resolve_package as resolve_package_fn, undo_receipt as undo_receipt_fn,
 };
 
 type ProductsResource = Resource<Result<Vec<Product>, ServerFnError>>;
@@ -58,9 +59,134 @@ pub fn Shell() -> Element {
     }
 }
 
+/// Mission-control home (T45): attention list + decision packages + decision
+/// memory, all from the same contract as REST/CLI.
 #[component]
 pub fn Home() -> Element {
-    rsx! { p { "Bienvenido a Orbe." } }
+    let view = use_resource(|| async { home_fn().await });
+    rsx! {
+        match view.read().as_ref() {
+            Some(Ok(v)) => rsx! {
+                section { class: "o-card",
+                    header { class: "o-card__head",
+                        h2 { class: "o-card__title", "Atención ({v.attention.len()})" }
+                    }
+                    if v.attention.is_empty() {
+                        p { class: "o-card__meta", "Nada urgente ahora." }
+                    } else {
+                        ul { class: "o-list",
+                            for item in v.attention.iter() {
+                                li { key: "{item.id}", class: "o-alert-row",
+                                    strong { "{item.kind.label()}" }
+                                    span { class: "o-card__meta", " {item.summary}" }
+                                }
+                            }
+                        }
+                    }
+                }
+                section { class: "o-card",
+                    header { class: "o-card__head",
+                        h2 { class: "o-card__title", "Decisiones ({v.packages.len()})" }
+                    }
+                    if v.packages.is_empty() {
+                        p { class: "o-card__meta", "Sin paquetes pendientes." }
+                    }
+                    for pkg in v.packages.iter() {
+                        div { key: "{pkg.id}", class: "o-decision",
+                            p { class: "o-tldr__headline", strong { "{pkg.question}" } }
+                            ul { class: "o-list",
+                                for opt in pkg.options.iter() {
+                                    li { key: "{opt.key}",
+                                        strong { "{opt.label}" }
+                                        span { class: "o-card__meta", " · {opt.impact} · riesgo: {opt.risk}" }
+                                        if let Some(ev) = opt.evidence.first() {
+                                            span { class: "o-card__meta", " · evidencia: {ev}" }
+                                        }
+                                    }
+                                }
+                            }
+                            if pkg.status == DecisionStatus::Pending {
+                                div { class: "o-decision__actions",
+                                    if let Some(rec) = pkg.recommendation.as_ref() {
+                                        button {
+                                            class: "o-btn o-btn--primary",
+                                            r#type: "button",
+                                            onclick: {
+                                                let id = pkg.id.clone();
+                                                let choice = rec.clone();
+                                                move |_| {
+                                                    let id = id.clone();
+                                                    let choice = choice.clone();
+                                                    async move {
+                                                        let _ = resolve_package_fn(
+                                                            id,
+                                                            ResolveDecision {
+                                                                status: DecisionStatus::Approved,
+                                                                choice: Some(choice),
+                                                                actor: "ui".into(),
+                                                            },
+                                                        )
+                                                        .await;
+                                                        let mut v = view;
+                                                        v.restart();
+                                                    }
+                                                }
+                                            },
+                                            "Aprobar: {rec}"
+                                        }
+                                    }
+                                    button {
+                                        class: "o-btn o-btn--ghost",
+                                        r#type: "button",
+                                        onclick: {
+                                            let id = pkg.id.clone();
+                                            move |_| {
+                                                let id = id.clone();
+                                                async move {
+                                                    let _ = resolve_package_fn(
+                                                        id,
+                                                        ResolveDecision {
+                                                            status: DecisionStatus::Deferred,
+                                                            choice: None,
+                                                            actor: "ui".into(),
+                                                        },
+                                                    )
+                                                    .await;
+                                                    let mut v = view;
+                                                    v.restart();
+                                                }
+                                            }
+                                        },
+                                        "Posponer"
+                                    }
+                                }
+                            } else {
+                                p { class: "o-card__meta", "Resuelta: {pkg.resolved_choice.clone().unwrap_or_else(|| \"sin opción\".into())}" }
+                            }
+                        }
+                    }
+                }
+                section { class: "o-card",
+                    header { class: "o-card__head",
+                        h2 { class: "o-card__title", "Memoria de decisiones ({v.memory.len()})" }
+                    }
+                    if v.memory.is_empty() {
+                        p { class: "o-card__meta", "Aún sin decisiones." }
+                    } else {
+                        ul { class: "o-list",
+                            for m in v.memory.iter() {
+                                li { key: "{m.id}", class: "o-alert-row",
+                                    span { class: "o-card__meta", "{m.question} · {m.choice.clone().unwrap_or_default()} · {m.actor}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            Some(Err(e)) => rsx! { p { class: "o-error", "Error: {e}" } },
+            None => rsx! { p { "Cargando…" } },
+        }
+    }
 }
 
 #[component]

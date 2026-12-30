@@ -53,6 +53,15 @@ DEFINE TABLE IF NOT EXISTS task SCHEMAFULL;
 DEFINE FIELD IF NOT EXISTS data ON TABLE task TYPE string ASSERT $value != NONE;
 DEFINE FIELD IF NOT EXISTS at   ON TABLE task TYPE datetime DEFAULT time::now();
 
+-- ─── home: decision packages + decision memory (JSON payload) ─────────────
+DEFINE TABLE IF NOT EXISTS package SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS data ON TABLE package TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS at   ON TABLE package TYPE datetime DEFAULT time::now();
+
+DEFINE TABLE IF NOT EXISTS decision SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS data ON TABLE decision TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS at   ON TABLE decision TYPE datetime DEFAULT time::now();
+
 -- ─── harness: leases (one writer per resource, epoch-ms expiry) ───────────
 DEFINE TABLE IF NOT EXISTS lease SCHEMAFULL;
 DEFINE FIELD IF NOT EXISTS resource   ON TABLE lease TYPE string ASSERT $value != NONE;
