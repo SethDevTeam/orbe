@@ -164,7 +164,7 @@ SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in
 | Web | `dx serve` / `just dev` | SSR + hydration; PWA manifest + `sw.js` |
 | REST | `/api/v1/inventory/*`, `/api/v1/assistant/*` | for non-Dioxus clients |
 | Server fns | `/api/*`, `/api/assistant/*` | the only path the UI uses (SPEC V7) |
-| CLI / TUI | planned (PLAN P2) | `--json` for agents; TUI shells out to the CLI |
+| CLI / TUI | `orbe` binary (`src/bin/orbe.rs`) | same contract as REST (`--json` for agents, `ORBE_URL`); `orbe tui` is a minimal line REPL over the CLI |
 | Android | `just android` | APK; needs `ANDROID_HOME` + JDK 17 (see `docs/ANDROID.md`) |
 
 ## Toolchain

@@ -1,6 +1,7 @@
 [package]
 name = "orbe-api"
 version = "0.2.0"
+default-run = "orbe-api"
 edition = "2021"
 publish = false
 description = "Orbe — immersive CRM for Colombian SMEs (Phase 2: inventory CRUD)"

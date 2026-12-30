@@ -195,7 +195,7 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
 - [ ] **Paridad y rendimiento**: mismas operaciones en UI/API/CLI; probar PWA en Android real con presupuesto de rendimiento.
 - [ ] Home de atención + paquetes de decisión + memoria de decisiones.
 - [ ] Auth + aislamiento por tenant.
-- [ ] UI + API + CLI sobre el mismo contrato; TUI mínimo.
+- [x] UI + API + CLI sobre el mismo contrato; TUI mínimo. (`orbe` binario: products/alerts/adjust/undo/tasks/dirty/context/ask con `--json`; `orbe tui` REPL de línea)
 - [ ] Usar la cola de merge validada (jjq o `just land`) cuando haya 2+ revisiones concurrentes.
 
 ### P2 — TUI, conectores y ergonomía de agentes

@@ -15,6 +15,8 @@ SPAWN=0
 
 PORT="${PORT:-8099}"
 BASE="${BASE:-http://localhost:${PORT}}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ORBE_BIN="$ROOT/target/debug/orbe"
 SERVER_PID=""
 
 cleanup() { [[ -n "$SERVER_PID" ]] && kill "$SERVER_PID" 2>/dev/null || true; }
@@ -28,7 +30,6 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 if (( SPAWN )); then
     # The Dioxus SSR router needs the built web assets on disk.
-    ROOT="$(cd "$(dirname "$0")/.." && pwd)"
     if [[ ! -d "$ROOT/target/dx/orbe-api/debug/web/public" ]]; then
         echo "  no web bundle yet — building (dx build --platform web) …"
         ( cd "$ROOT/crates/orbe-api" && dx build --platform web ) >/tmp/orbe-smoke-build.log 2>&1 \
@@ -258,6 +259,41 @@ curl -s "$RPC/$RSKU/movements" | jqp "assert isinstance(d,list) and len(d)>=1" \
     && ok "RPC list_movements" || fail "RPC list_movements"
 
 code -X DELETE "$RPC/$RSKU" >/dev/null && ok "RPC delete_product" || fail "RPC delete_product"
+
+# ── CLI over the same contract (T46) ─────────────────────────────────────────
+if [[ -x "$ORBE_BIN" ]]; then
+    CSKU="cli-$$"
+    curl -s -X POST "$REST" -H 'Content-Type: application/json' \
+        -d '{"sku":"'"$CSKU"'","name":"Cli Product","price_cents":700,"stock":4,"min_stock":0}' >/dev/null
+
+    ORBE_URL="$BASE" "$ORBE_BIN" alerts --json | jqp "assert isinstance(d,list)" \
+        && ok "CLI alerts --json" || fail "CLI alerts"
+    ORBE_URL="$BASE" "$ORBE_BIN" products "$CSKU" --json | jqp "assert any(p['id']=='$CSKU' for p in d)" \
+        && ok "CLI products <q> --json" || fail "CLI products search"
+    ORBE_URL="$BASE" "$ORBE_BIN" adjust "$CSKU" in 2 --reason cli --dry-run --json \
+        | jqp "assert d['dry_run'] is True and d['changes'][0]['after']=='6'" \
+        && ok "CLI adjust --dry-run → receipt, stock untouched" || fail "CLI adjust dry-run"
+    curl -s "$REST/$CSKU" | jqp "assert d['stock']==4" \
+        && ok "CLI dry-run did not mutate stock" || fail "CLI dry-run mutated stock"
+    RID=$(ORBE_URL="$BASE" "$ORBE_BIN" adjust "$CSKU" in 2 --reason cli --json \
+        | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+    ORBE_URL="$BASE" "$ORBE_BIN" undo "$RID" --reason "cli undo" --json \
+        | jqp "assert d['rolled_back'] is True" \
+        && ok "CLI adjust + undo receipt" || fail "CLI undo"
+    curl -s "$REST/$CSKU" | jqp "assert d['stock']==4" \
+        && ok "CLI undo restored stock" || fail "CLI undo did not restore"
+    ORBE_URL="$BASE" "$ORBE_BIN" task "Cli task" --estimated 3 --json \
+        | jqp "assert d['state']=='working'" \
+        && ok "CLI task submit → working" || fail "CLI task submit"
+    ORBE_URL="$BASE" "$ORBE_BIN" dirty --json | jqp "assert isinstance(d,list)" \
+        && ok "CLI dirty --json" || fail "CLI dirty"
+    ORBE_URL="$BASE" "$ORBE_BIN" ask "Reponer el estante" reponer borrar --json \
+        | jqp "assert d['routed'][0]['band']=='auto'" \
+        && ok "CLI ask → decision auto" || fail "CLI ask"
+    code -X DELETE "$REST/$CSKU" >/dev/null
+else
+    echo "  (CLI binary not built — skipped)"
+fi
 
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo

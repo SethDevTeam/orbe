@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `orbe` CLI (T46): `products`, `alerts`, `adjust` (with `--dry-run`, `--reason`, `--actor`),
+  `undo`, `tasks`, `task <title>` (with `--kind`, `--estimated`, `--approval`), `dirty`,
+  `context`, `ask <prompt> <option>...` — same module contract as UI/REST, `--json` for
+  agents, `ORBE_URL` target; `orbe tui` line REPL; smoke exercises the binary.
 - Dirty-data detection / D16 (C23, V14): `core/dirty.rs` deterministic detectors (duplicate
   SKU, near-duplicate, typo via Levenshtein, mixed units via quantity parsing, absurd price)
   producing `Proposal`s with evidence, confidence, provenance (`product:<id>` + field) and
