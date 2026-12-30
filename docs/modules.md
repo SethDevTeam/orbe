@@ -81,7 +81,7 @@ Every operation is reachable through UI, API, CLI and TUI (SPEC C18). They call 
 | UI | Dioxus page / component | through a `#[server]` fn (V7) |
 | API | REST `/api/v1/<module>/…` + server fns `/api/…` | JSON; real HTTP status (`404`, `409`, `422`) |
 | CLI | `orbe <module> <op> --json` | agent-first: deterministic output, non-zero exit on error |
-| TUI | ratatui view | shells out to the CLI (same contract, no second client) |
+| TUI | `orbe tui` (ratatui, yazi-style) | same REST client/contract as CLI (`ORBE_URL`), no second client |
 
 The assistant reaches a module **only** through the contract — never its storage
 (SPEC C18, V16). A prompt-injected payload from a module is untrusted input: the
@@ -154,5 +154,9 @@ Agents are first-class users. Every module op is reachable through:
   so leases, idempotency, receipts and undo apply unchanged. Tool failures return
   `{isError: true}` in the result; protocol errors use JSON-RPC codes (`-32601` unknown method,
   `-32602` bad params/tool, `-32700` parse).
+- **TUI** (`orbe tui`): ratatui view over `/api/v1/inventory/products` and the assistant
+  endpoints — fuzzy filter (`/`), preview pane, batch marks (`space`), batch stock adjust
+  (`a`: kind → qty → dry-run preview → confirm `y`), command palette (`:`), output panel.
+  Same auth env as the CLI (`ORBE_URL`, `ORBE_PASSWORD`).
 - Auth: `ORBE_URL` + `ORBE_PASSWORD` (test-grade P1). Scoped MCP/API tokens per entity/tenant
   arrive with hosting (P4).

@@ -203,8 +203,13 @@ auto-corrected (SPEC C23, V14). Every applied change has an undo handle.
 
 - Onboarding: terminal deck (`docs/decks/onboarding/onboarding.{en,es}.md`) for devs; in-app
   first-run explains the three questions and the orb in ≤ 3 lines.
-- TUI (P2): keyboard-first, fuzzy filter, preview, batch actions, command palette; same
-  contract as UI/API/CLI.
+- TUI (P2): `orbe tui` — keyboard-first, fuzzy filter, preview, batch actions, command
+  palette; same contract as UI/API/CLI. Keys: `j/k`/arrows move, `g/G` top/bottom, `/`
+  fuzzy filter (Enter apply, Esc clear), `space` mark for batch, `a` adjust selection
+  (kind `in|out|adjust` → qty → dry-run preview → `y` confirm / `n` cancel), `:` command
+  palette (`products`, `alerts`, `dirty`, `tasks`, `context`, adjust/select/clear/refresh/
+  quit), `r` reload, `?` help, `q` quit. Low-stock rows amber with `!`; inactive rows stay
+  quiet. Errors surface in the status line, never crash the loop.
 
 ## 14. Lessons borrowed from Clatri (D18/D19)
 

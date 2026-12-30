@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- TUI (P2): `orbe tui` — ratatui yazi-style view over the same REST contract: product list
+  with fuzzy filter (`/`), detail preview (price, stock bar, low-stock state), batch marks
+  (`space`), batch stock adjust with dry-run preview and confirm (`a`: `in|out|adjust` → qty
+  → `y`), command palette (`:`), output panel, keyboard-first navigation (`j/k`, `g/G`,
+  `r`, `?`, `q`). Pure key reducer + TestBackend render covered by unit tests.
 - Agent surface (P2): `orbe schema --json` — a stable, machine-readable contract (entities,
   commands + REST endpoints, MCP tool definitions) — and `orbe mcp`, an MCP JSON-RPC 2.0
   server over stdio (`initialize`, `ping`, `tools/list`, `tools/call`) exposing 10 tools

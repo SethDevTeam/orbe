@@ -195,12 +195,14 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
 - [ ] **Paridad y rendimiento**: mismas operaciones en UI/API/CLI; probar PWA en Android real con presupuesto de rendimiento.
 - [x] Home de atención + paquetes de decisión + memoria de decisiones. (attention determinista + paquetes con opciones/evidencia/riesgo + resolución con memoria; Home UI + REST + server fns)
 - [ ] Auth + aislamiento por tenant. (P1: auth de prueba con contraseña compartida `ORBE_PASSWORD` default 123, cookie/header, `/login`; **sin tenants ni usuarios reales**)
-- [x] UI + API + CLI sobre el mismo contrato; TUI mínimo. (`orbe` binario: products/alerts/adjust/undo/tasks/dirty/context/ask con `--json`; `orbe tui` REPL de línea)
+- [x] UI + API + CLI sobre el mismo contrato; TUI mínimo. (`orbe` binario: products/alerts/adjust/undo/tasks/dirty/context/ask con `--json`; `orbe tui` ratatui — ver P2)
 - [ ] Usar la cola de merge validada (jjq o `just land`) cuando haya 2+ revisiones concurrentes.
 
 ### P2 — TUI, conectores y ergonomía de agentes
-- [ ] `orbe tui` (ratatui, estilo yazi): arranque instantáneo, teclado primero, filtro difuso,
-      vista previa, acciones en lote, paleta de comandos.
+- [x] `orbe tui` (ratatui, estilo yazi): arranque instantáneo, teclado primero, filtro difuso,
+      vista previa, acciones en lote, paleta de comandos. (`crates/orbe-api/src/bin/tui/`:
+      lista + preview, `/` filtro difuso, `space` lote, `a` ajuste en lote dry-run → confirm,
+      `:` paleta, panel de salida REST; mismo contrato `/api/v1/*`, `ORBE_URL`/`ORBE_PASSWORD`)
 - [ ] `--json` estable + `orbe schema --json` para agentes; idempotencia y `--yes`.
   ✅ `orbe schema --json` (entities · commands+rest · tools); ⏳ `--yes`.
 - [ ] Superficie **MCP** (tools + schema) sobre el mismo contrato, tokens con scopes por entidad/tenant (inspiración Clatri MCP/API).

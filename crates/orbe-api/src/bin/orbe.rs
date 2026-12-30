@@ -5,6 +5,9 @@
 //! `ORBE_URL` selects the server (default `http://localhost:8080`).
 
 #[cfg(feature = "server")]
+mod tui;
+
+#[cfg(feature = "server")]
 mod cli {
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -51,7 +54,7 @@ mod cli {
         Help,
     }
 
-    pub fn parse(args: &[String]) -> Result<(Cmd, bool), String> {
+    pub(crate) fn parse(args: &[String]) -> Result<(Cmd, bool), String> {
         let mut json_out = false;
         let rest: Vec<String> = args
             .iter()
@@ -226,10 +229,14 @@ orbe — CLI over the Orbe module contract (same ops as UI/API)
   orbe ask <prompt> <option>... [--json]
   orbe schema [--json]                machine-readable contract (entities, tools, REST)
   orbe mcp                            MCP server over stdio (JSON-RPC 2.0, tools)
-  orbe tui                            minimal line REPL (Ctrl-D to quit)
+  orbe tui                            ratatui TUI: filter, preview, batch adjust, palette
 Environment: ORBE_URL (default http://localhost:8080)";
 
-    async fn request(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    pub(crate) async fn request(
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, String> {
         let client = reqwest::Client::new();
         let url = format!("{}{}", base(), path);
         let mut rb = match method {
@@ -649,7 +656,7 @@ Environment: ORBE_URL (default http://localhost:8080)";
         }
     }
 
-    pub async fn exec(cmd: &Cmd, json_out: bool) -> Result<String, String> {
+    pub(crate) async fn exec(cmd: &Cmd, json_out: bool) -> Result<String, String> {
         let value = match cmd {
             Cmd::Help => return Ok(HELP.to_string()),
             Cmd::Schema => {
@@ -765,7 +772,7 @@ Environment: ORBE_URL (default http://localhost:8080)";
             .collect()
     }
 
-    fn line_to_args(line: &str) -> Vec<String> {
+    pub(crate) fn line_to_args(line: &str) -> Vec<String> {
         line.split_whitespace().map(String::from).collect()
     }
 
@@ -776,7 +783,12 @@ Environment: ORBE_URL (default http://localhost:8080)";
                 eprintln!("orbe: {e}");
                 std::process::exit(2);
             }
-            Ok((Cmd::Tui, _)) => tui_loop().await,
+            Ok((Cmd::Tui, _)) => {
+                if let Err(e) = crate::tui::run().await {
+                    eprintln!("orbe tui: {e}");
+                    std::process::exit(1);
+                }
+            }
             Ok((Cmd::Mcp, _)) => mcp_loop().await,
             Ok((cmd, json_out)) => match exec(&cmd, json_out).await {
                 Ok(out) => println!("{out}"),
@@ -785,37 +797,6 @@ Environment: ORBE_URL (default http://localhost:8080)";
                     std::process::exit(1);
                 }
             },
-        }
-    }
-
-    /// Minimal line REPL: each line is an `orbe` command (without the binary).
-    async fn tui_loop() {
-        println!("orbe tui · escribe `help` o `products`; Ctrl-D para salir");
-        let mut buf = String::new();
-        loop {
-            use std::io::{BufRead, Write};
-            print!("orbe> ");
-            let _ = std::io::stdout().flush();
-            buf.clear();
-            if std::io::stdin().lock().read_line(&mut buf).unwrap_or(0) == 0 {
-                println!();
-                break;
-            }
-            let line = buf.trim();
-            if line.is_empty() {
-                continue;
-            }
-            if line == "quit" || line == "exit" {
-                break;
-            }
-            match parse(&line_to_args(line)) {
-                Ok((Cmd::Tui, _)) => println!("(ya estás en tui)"),
-                Ok((cmd, json_out)) => match exec(&cmd, json_out).await {
-                    Ok(out) => println!("{out}"),
-                    Err(e) => println!("error: {e}"),
-                },
-                Err(e) => println!("error: {e}"),
-            }
         }
     }
 
