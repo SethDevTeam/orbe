@@ -202,7 +202,9 @@ legacy). Métricas: precisión/recall de detección, falsos positivos, y tiempo 
 - [ ] `orbe tui` (ratatui, estilo yazi): arranque instantáneo, teclado primero, filtro difuso,
       vista previa, acciones en lote, paleta de comandos.
 - [ ] `--json` estable + `orbe schema --json` para agentes; idempotencia y `--yes`.
+  ✅ `orbe schema --json` (entities · commands+rest · tools); ⏳ `--yes`.
 - [ ] Superficie **MCP** (tools + schema) sobre el mismo contrato, tokens con scopes por entidad/tenant (inspiración Clatri MCP/API).
+  ✅ `orbe mcp` stdio (JSON-RPC 2.0: `initialize`/`ping`/`tools/list`/`tools/call`, 10 tools + `schema`, mismos leases/recibos/undo); ⏳ tokens con scopes por entidad/tenant (P4).
 - [ ] **Conector de escritorio opcional** (estilo DeskDive MCP): ojos/manos para apps nativas con Confirm local, pausa por input, HUD fuera de captura y audit; apagado por defecto; nunca reemplaza el contexto nativo de la app.
 - [ ] Importador con `ontology-anything` (si pasa el eval P1) para statements/catálogos → candidatos con procedencia y confirmación.
 - [ ] Split de crates (`core/flow/surreal/server/cli/tui`) → V1/V7 por compilador.

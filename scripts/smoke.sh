@@ -371,6 +371,20 @@ if [[ -x "$ORBE_BIN" ]]; then
     ORBE_URL="$BASE" "$ORBE_BIN" ask "Reponer el estante" reponer borrar --json \
         | jqp "assert d['routed'][0]['band']=='auto'" \
         && ok "CLI ask → decision auto" || fail "CLI ask"
+    ORBE_URL="$BASE" "$ORBE_BIN" schema --json \
+        | jq -e '.name=="orbe" and (.commands|map(.name)|index("adjust")!=null) and (.tools|map(.name)|index("adjust_stock")!=null)' >/dev/null \
+        && ok "CLI schema --json (commands + tools)" || fail "CLI schema"
+    MCP=$(printf '%s\n%s\n%s\n' \
+        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+        '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+        '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_products","arguments":{}}}' \
+        | ORBE_URL="$BASE" "$ORBE_BIN" mcp)
+    echo "$MCP" | jq -e 'select(.id==1) | .result.serverInfo.name=="orbe"' >/dev/null \
+        && ok "MCP initialize" || fail "MCP initialize"
+    echo "$MCP" | jq -e 'select(.id==2) | (.result.tools|map(.name)|index("adjust_stock"))!=null' >/dev/null \
+        && ok "MCP tools/list (includes adjust_stock)" || fail "MCP tools/list"
+    echo "$MCP" | jq -e 'select(.id==3) | .result.isError==false and (.result.content[0].text|fromjson|type=="array")' >/dev/null \
+        && ok "MCP tools/call list_products → JSON array" || fail "MCP tools/call"
     code -X DELETE "$REST/$CSKU" >/dev/null
 else
     echo "  (CLI binary not built — skipped)"

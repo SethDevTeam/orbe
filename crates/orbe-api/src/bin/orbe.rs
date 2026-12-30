@@ -45,6 +45,8 @@ mod cli {
             prompt: String,
             options: Vec<String>,
         },
+        Schema,
+        Mcp,
         Tui,
         Help,
     }
@@ -71,6 +73,8 @@ mod cli {
             [c] if c == "alerts" => Cmd::Alerts,
             [c] if c == "dirty" => Cmd::Dirty,
             [c] if c == "tasks" => Cmd::Tasks,
+            [c] if c == "schema" => Cmd::Schema,
+            [c] if c == "mcp" => Cmd::Mcp,
             [c] if c == "tui" => Cmd::Tui,
             [c, tail @ ..] if c == "adjust" => {
                 let mut product = None;
@@ -220,6 +224,8 @@ orbe — CLI over the Orbe module contract (same ops as UI/API)
   orbe dirty [--json]                 GET  /api/v1/assistant/dirty-data
   orbe context [--route PATH] [--json]
   orbe ask <prompt> <option>... [--json]
+  orbe schema [--json]                machine-readable contract (entities, tools, REST)
+  orbe mcp                            MCP server over stdio (JSON-RPC 2.0, tools)
   orbe tui                            minimal line REPL (Ctrl-D to quit)
 Environment: ORBE_URL (default http://localhost:8080)";
 
@@ -247,6 +253,299 @@ Environment: ORBE_URL (default http://localhost:8080)";
             return Ok(Value::Null);
         }
         serde_json::from_str(&text).map_err(|e| format!("bad json: {e}"))
+    }
+
+    const PROTOCOL_VERSION: &str = "2024-11-05";
+
+    /// MCP tool definitions (also embedded in `orbe schema --json`).
+    fn tools_schema() -> Vec<Value> {
+        vec![
+            json!({
+                "name": "list_products",
+                "description": "List inventory products (optional SKU/name/category query).",
+                "inputSchema": {"type":"object","properties":{"q":{"type":"string","description":"Search query"}}}
+            }),
+            json!({
+                "name": "alerts",
+                "description": "Products at or below their minimum stock.",
+                "inputSchema": {"type":"object","properties":{}}
+            }),
+            json!({
+                "name": "dirty_data",
+                "description": "Dirty-data proposals (duplicate SKU, near-duplicate, typo, mixed units, absurd price).",
+                "inputSchema": {"type":"object","properties":{}}
+            }),
+            json!({
+                "name": "list_tasks",
+                "description": "Assistant task queue (state is derived by the harness).",
+                "inputSchema": {"type":"object","properties":{}}
+            }),
+            json!({
+                "name": "adjust_stock",
+                "description": "Adjust stock through the harness (lease, idempotency, receipt, undo). Use dry_run to preview.",
+                "inputSchema": {
+                    "type":"object",
+                    "properties": {
+                        "product_id": {"type":"string"},
+                        "kind": {"type":"string","enum":["in","out","adjust"]},
+                        "qty": {"type":"integer"},
+                        "reason": {"type":"string"},
+                        "actor": {"type":"string","default":"mcp"},
+                        "dry_run": {"type":"boolean","default":false}
+                    },
+                    "required": ["product_id","kind","qty"]
+                }
+            }),
+            json!({
+                "name": "undo_receipt",
+                "description": "Undo a stock adjustment by receipt id.",
+                "inputSchema": {
+                    "type":"object",
+                    "properties": {
+                        "receipt": {"type":"string"},
+                        "reason": {"type":"string"},
+                        "actor": {"type":"string","default":"mcp"}
+                    },
+                    "required": ["receipt"]
+                }
+            }),
+            json!({
+                "name": "submit_task",
+                "description": "Submit a task to the assistant queue.",
+                "inputSchema": {
+                    "type":"object",
+                    "properties": {
+                        "title": {"type":"string"},
+                        "kind": {"type":"string","enum":["simple","planned"],"default":"simple"},
+                        "estimated_secs": {"type":"integer","default":1},
+                        "requires_approval": {"type":"boolean","default":false}
+                    },
+                    "required": ["title"]
+                }
+            }),
+            json!({
+                "name": "capture_context",
+                "description": "Capture the app-state snapshot (D14) for a route.",
+                "inputSchema": {
+                    "type":"object",
+                    "properties": {"route": {"type":"string","default":"/inventory"}}
+                }
+            }),
+            json!({
+                "name": "ask",
+                "description": "Ask the decision model a choice question.",
+                "inputSchema": {
+                    "type":"object",
+                    "properties": {
+                        "prompt": {"type":"string"},
+                        "options": {"type":"array","items":{"type":"string"}}
+                    },
+                    "required": ["prompt","options"]
+                }
+            }),
+            json!({
+                "name": "schema",
+                "description": "Machine-readable contract (entities, commands, tools, REST).",
+                "inputSchema": {"type":"object","properties":{}}
+            }),
+        ]
+    }
+
+    /// Stable machine-readable contract for agents (`orbe schema --json`).
+    fn schema_json() -> Value {
+        json!({
+            "name": "orbe",
+            "version": env!("CARGO_PKG_VERSION"),
+            "mcp_protocol": PROTOCOL_VERSION,
+            "contract": "UI, REST, CLI and MCP share one module contract (crate::flow)",
+            "env": ["ORBE_URL", "ORBE_PASSWORD"],
+            "entities": {
+                "product": {"id":"sku","fields":["sku","name","price_cents","stock","min_stock","category","supplier"]},
+                "movement": {"fields":["product","kind","qty","reason","at"]},
+                "stock_adjustment": {"input":["idempotency_key","actor","product_id","kind","qty","reason","dry_run"]},
+                "task": {"states":["working","checking","ready","needs_decision"]},
+                "dirty_proposal": {"kinds":["duplicate-sku","near-duplicate","typo","mixed-units","absurd-price"]},
+                "decision": {"questions":["noul","choice","score","text","date","span","box"]}
+            },
+            "commands": [
+                {"name":"products","args":["[q]"],"rest":"GET /api/v1/inventory/products"},
+                {"name":"alerts","args":[],"rest":"GET /api/v1/inventory/alerts"},
+                {"name":"adjust","args":["<product> <in|out|adjust> <qty>","--reason","--dry-run","--actor"],"rest":"POST /api/v1/assistant/stock-adjustments"},
+                {"name":"undo","args":["<receipt-id>","--reason","--actor"],"rest":"POST /api/v1/assistant/receipts/{id}/undo"},
+                {"name":"tasks","args":[],"rest":"GET /api/v1/assistant/tasks"},
+                {"name":"task","args":["<title>","--kind","--estimated","--approval"],"rest":"POST /api/v1/assistant/tasks"},
+                {"name":"dirty","args":[],"rest":"GET /api/v1/assistant/dirty-data"},
+                {"name":"context","args":["--route"],"rest":"POST /api/v1/assistant/context"},
+                {"name":"ask","args":["<prompt> <option>..."],"rest":"POST /api/v1/assistant/decisions"},
+                {"name":"schema","args":[],"rest":null},
+                {"name":"mcp","args":[],"rest":null},
+                {"name":"tui","args":[],"rest":null}
+            ],
+            "tools": tools_schema()
+        })
+    }
+
+    fn arg_str(args: &Value, key: &str) -> Option<String> {
+        args.get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+    }
+
+    fn require_str(args: &Value, key: &str) -> Result<String, (i64, String)> {
+        arg_str(args, key).ok_or_else(|| (-32602, format!("missing required argument `{key}`")))
+    }
+
+    async fn mcp_tools_call(params: &Value) -> Result<Value, (i64, String)> {
+        let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let args = params
+            .get("arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let cmd = match name {
+            "list_products" => Cmd::Products {
+                q: arg_str(&args, "q"),
+            },
+            "alerts" => Cmd::Alerts,
+            "dirty_data" => Cmd::Dirty,
+            "list_tasks" => Cmd::Tasks,
+            "adjust_stock" => {
+                let product = require_str(&args, "product_id")?;
+                let kind = require_str(&args, "kind")?;
+                let qty = args
+                    .get("qty")
+                    .and_then(|v| v.as_i64())
+                    .ok_or_else(|| (-32602, "missing required argument `qty`".to_string()))?
+                    as i32;
+                Cmd::Adjust {
+                    product,
+                    kind,
+                    qty,
+                    reason: arg_str(&args, "reason").unwrap_or_else(|| "mcp".to_string()),
+                    dry_run: args
+                        .get("dry_run")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    actor: arg_str(&args, "actor").unwrap_or_else(|| "mcp".to_string()),
+                }
+            }
+            "undo_receipt" => Cmd::Undo {
+                receipt: require_str(&args, "receipt")?,
+                reason: arg_str(&args, "reason").unwrap_or_else(|| "mcp undo".to_string()),
+                actor: arg_str(&args, "actor").unwrap_or_else(|| "mcp".to_string()),
+            },
+            "submit_task" => {
+                let kind = arg_str(&args, "kind").unwrap_or_else(|| "simple".to_string());
+                if kind != "simple" && kind != "planned" {
+                    return Err((-32602, "kind must be `simple` or `planned`".into()));
+                }
+                Cmd::TaskSubmit {
+                    title: require_str(&args, "title")?,
+                    kind,
+                    estimated: args
+                        .get("estimated_secs")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(1) as u32,
+                    approval: args
+                        .get("requires_approval")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                }
+            }
+            "capture_context" => Cmd::Context {
+                route: arg_str(&args, "route").unwrap_or_else(|| "/inventory".to_string()),
+            },
+            "ask" => {
+                let prompt = require_str(&args, "prompt")?;
+                let options: Vec<String> = args
+                    .get("options")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if options.is_empty() {
+                    return Err((
+                        -32602,
+                        "options must be a non-empty array of strings".into(),
+                    ));
+                }
+                Cmd::Decide { prompt, options }
+            }
+            "schema" => {
+                return Ok(json!({
+                    "content": [{"type":"text","text": schema_json().to_string()}],
+                    "isError": false
+                }));
+            }
+            other => return Err((-32602, format!("unknown tool `{other}`"))),
+        };
+        match exec(&cmd, true).await {
+            Ok(out) => Ok(json!({
+                "content": [{"type":"text","text": out}],
+                "isError": false
+            })),
+            Err(e) => Ok(json!({
+                "content": [{"type":"text","text": e}],
+                "isError": true
+            })),
+        }
+    }
+
+    /// One MCP JSON-RPC message → optional response (`None` for notifications).
+    async fn mcp_handle(req: &Value) -> Option<Value> {
+        let id = req.get("id").cloned();
+        let method = req.get("method").and_then(|v| v.as_str()).unwrap_or("");
+        let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+        let outcome: Result<Value, (i64, String)> = match method {
+            "initialize" => Ok(json!({
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "orbe", "version": env!("CARGO_PKG_VERSION")}
+            })),
+            "ping" => Ok(json!({})),
+            "notifications/initialized" | "notifications/cancelled" => Ok(Value::Null),
+            "tools/list" => Ok(json!({"tools": tools_schema()})),
+            "tools/call" => mcp_tools_call(&params).await,
+            other => Err((-32601, format!("method not found: {other}"))),
+        };
+        let Some(id) = id else {
+            return None; // JSON-RPC notification: no response
+        };
+        Some(match outcome {
+            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+            Err((code, message)) => {
+                json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
+            }
+        })
+    }
+
+    /// MCP server over stdio: newline-delimited JSON-RPC 2.0.
+    async fn mcp_loop() {
+        use std::io::{BufRead, Write};
+        let stdin = std::io::stdin();
+        let mut stdout = std::io::stdout();
+        for line in stdin.lock().lines() {
+            let Ok(line) = line else { break };
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let req: Value = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(e) => {
+                    let resp = json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":format!("parse error: {e}")}});
+                    let _ = writeln!(stdout, "{resp}");
+                    let _ = stdout.flush();
+                    continue;
+                }
+            };
+            if let Some(resp) = mcp_handle(&req).await {
+                let _ = writeln!(stdout, "{resp}");
+                let _ = stdout.flush();
+            }
+        }
     }
 
     fn human(cmd: &Cmd, v: &Value) -> String {
@@ -346,13 +645,17 @@ Environment: ORBE_URL (default http://localhost:8080)";
                     r["answer"]
                 )
             }
-            Cmd::Tui | Cmd::Help => String::new(),
+            Cmd::Schema | Cmd::Mcp | Cmd::Tui | Cmd::Help => String::new(),
         }
     }
 
     pub async fn exec(cmd: &Cmd, json_out: bool) -> Result<String, String> {
         let value = match cmd {
             Cmd::Help => return Ok(HELP.to_string()),
+            Cmd::Schema => {
+                return Ok(serde_json::to_string_pretty(&schema_json()).unwrap_or_default());
+            }
+            Cmd::Mcp => unreachable!("mcp loops in run()"),
             Cmd::Products { q } => {
                 let path = match q {
                     Some(t) if !t.trim().is_empty() => {
@@ -474,6 +777,7 @@ Environment: ORBE_URL (default http://localhost:8080)";
                 std::process::exit(2);
             }
             Ok((Cmd::Tui, _)) => tui_loop().await,
+            Ok((Cmd::Mcp, _)) => mcp_loop().await,
             Ok((cmd, json_out)) => match exec(&cmd, json_out).await {
                 Ok(out) => println!("{out}"),
                 Err(e) => {
@@ -575,9 +879,104 @@ Environment: ORBE_URL (default http://localhost:8080)";
             }
 
             assert!(matches!(parse(&a(&["tui"])).unwrap().0, Cmd::Tui));
+            assert!(matches!(parse(&a(&["schema"])).unwrap().0, Cmd::Schema));
+            assert!(matches!(parse(&a(&["mcp"])).unwrap().0, Cmd::Mcp));
             assert!(matches!(parse(&[]).unwrap().0, Cmd::Help));
             assert!(parse(&a(&["nope"])).is_err());
             assert!(parse(&a(&["undo"])).is_err());
+        }
+
+        #[test]
+        fn schema_and_tools_are_stable_and_complete() {
+            let s = schema_json();
+            assert_eq!(s["name"], "orbe");
+            assert!(s["entities"]["product"]["fields"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f == "price_cents"));
+            let cmds: Vec<&str> = s["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|c| c["name"].as_str())
+                .collect();
+            for want in [
+                "products", "alerts", "adjust", "undo", "tasks", "task", "dirty", "context", "ask",
+                "schema", "mcp",
+            ] {
+                assert!(cmds.contains(&want), "schema missing command {want}");
+            }
+            let tool_defs = tools_schema();
+            let tools: Vec<&str> = tool_defs
+                .iter()
+                .filter_map(|t| t["name"].as_str())
+                .collect();
+            for want in [
+                "list_products",
+                "alerts",
+                "dirty_data",
+                "list_tasks",
+                "adjust_stock",
+                "undo_receipt",
+                "submit_task",
+                "capture_context",
+                "ask",
+                "schema",
+            ] {
+                assert!(tools.contains(&want), "missing tool {want}");
+            }
+            for t in tools_schema() {
+                assert!(
+                    t["description"].as_str().is_some(),
+                    "tool {} needs description",
+                    t["name"]
+                );
+                assert_eq!(t["inputSchema"]["type"], "object");
+            }
+        }
+
+        #[tokio::test]
+        async fn mcp_initialize_list_and_errors() {
+            let init =
+                mcp_handle(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+                    .await
+                    .unwrap();
+            assert_eq!(init["result"]["protocolVersion"], PROTOCOL_VERSION);
+            assert_eq!(init["result"]["serverInfo"]["name"], "orbe");
+
+            let list =
+                mcp_handle(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}))
+                    .await
+                    .unwrap();
+            assert!(list["result"]["tools"].as_array().unwrap().len() >= 10);
+
+            // notification → no response
+            assert!(
+                mcp_handle(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
+                    .await
+                    .is_none()
+            );
+
+            let unknown = mcp_handle(&json!({"jsonrpc":"2.0","id":3,"method":"nope"}))
+                .await
+                .unwrap();
+            assert_eq!(unknown["error"]["code"], -32601);
+
+            // schema tool needs no network
+            let call = mcp_handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"schema","arguments":{}}}))
+                .await
+                .unwrap();
+            assert_eq!(call["result"]["isError"], false);
+            let text = call["result"]["content"][0]["text"].as_str().unwrap();
+            let parsed: Value = serde_json::from_str(text).unwrap();
+            assert_eq!(parsed["name"], "orbe");
+
+            // missing required argument → protocol error, no HTTP
+            let bad = mcp_handle(&json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"adjust_stock","arguments":{"product_id":"A1"}}}))
+                .await
+                .unwrap();
+            assert_eq!(bad["error"]["code"], -32602);
         }
 
         #[test]

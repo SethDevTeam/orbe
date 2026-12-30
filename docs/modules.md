@@ -125,6 +125,7 @@ to proposal-based detection in P1), missing records return `404` (B4).
 - [ ] Audit trail records every applied op with its receipt + undo handle.
 - [ ] Events are emitted with the envelope above.
 - [ ] CLI verb exists and prints `--json`.
+- [ ] MCP tool (via `orbe mcp`) exposes the op with a JSON schema; `orbe schema --json` lists it.
 - [ ] A UI page exists (at least list + one action) using the server fn.
 - [ ] `scripts/layer-check.sh` passes; tests + smoke are green.
 - [ ] `database/schema/<Module>.surql` + a seed `.toon` exist.
@@ -138,3 +139,20 @@ to proposal-based detection in P1), missing records return `404` (B4).
 
 Deliberately not modules: auth/tenancy (shared platform service), the assistant
 (harness, not a module), the landing page (`site/`).
+
+## 8. Agent surfaces — CLI, `orbe schema`, MCP
+
+Agents are first-class users. Every module op is reachable through:
+
+- **CLI**: `orbe <verb> --json` (same REST contract; see `orbe help`).
+- **Schema**: `orbe schema --json` returns a stable machine-readable contract — `entities`
+  (ids + fields), `commands` (CLI verb + REST endpoint), and `tools` (MCP tool defs).
+- **MCP** (`orbe mcp`): a JSON-RPC 2.0 server over stdio implementing `initialize`, `ping`,
+  `tools/list` and `tools/call` (newline-delimited messages). Tools: `list_products`,
+  `alerts`, `dirty_data`, `list_tasks`, `adjust_stock`, `undo_receipt`, `submit_task`,
+  `capture_context`, `ask`, `schema`. Each tool calls the same REST/harness path as the CLI,
+  so leases, idempotency, receipts and undo apply unchanged. Tool failures return
+  `{isError: true}` in the result; protocol errors use JSON-RPC codes (`-32601` unknown method,
+  `-32602` bad params/tool, `-32700` parse).
+- Auth: `ORBE_URL` + `ORBE_PASSWORD` (test-grade P1). Scoped MCP/API tokens per entity/tenant
+  arrive with hosting (P4).

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Agent surface (P2): `orbe schema --json` — a stable, machine-readable contract (entities,
+  commands + REST endpoints, MCP tool definitions) — and `orbe mcp`, an MCP JSON-RPC 2.0
+  server over stdio (`initialize`, `ping`, `tools/list`, `tools/call`) exposing 10 tools
+  (`list_products`, `alerts`, `dirty_data`, `list_tasks`, `adjust_stock`, `undo_receipt`,
+  `submit_task`, `capture_context`, `ask`, `schema`) over the same REST/harness contract, so
+  leases, idempotency, receipts and undo apply unchanged.
+
 ### Changed
 - Single-scroll rule: the product list no longer scrolls on its own anywhere; `.o-main` is
   the only scroll surface per view with its overflow pill.
