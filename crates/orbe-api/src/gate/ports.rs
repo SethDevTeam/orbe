@@ -45,6 +45,31 @@ pub trait ProductRepo: Send + Sync {
     ) -> Result<(Product, StockMovement), RepoError>;
 }
 
+/// Stored product image payloads (base64 data). `thumb` is inline in lists;
+/// `xl` is the optimized ≤1 MB zoom image; `original` is the preserved source
+/// loaded only when the user zooms further.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct StoredImage {
+    pub product_id: String,
+    pub thumb: String,
+    pub xl: String,
+    pub original: Option<String>,
+    pub mime_original: Option<String>,
+    pub thumb_bytes: i64,
+    pub xl_bytes: i64,
+    pub original_bytes: i64,
+}
+
+/// Persistence port for product images (keyed by product id).
+#[async_trait]
+pub trait ProductImageRepo: Send + Sync {
+    async fn put(&self, img: &StoredImage) -> Result<(), RepoError>;
+    async fn get(&self, product_id: &str) -> Result<Option<StoredImage>, RepoError>;
+    /// Product ids that currently have an image (used by the UI to avoid
+    /// requesting thumbnails that do not exist).
+    async fn list_ids(&self) -> Result<Vec<String>, RepoError>;
+}
+
 /// Persistence port for stock movements.
 #[async_trait]
 pub trait MovementLog: Send + Sync {

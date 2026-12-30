@@ -11,11 +11,12 @@ use dioxus::prelude::*;
 
 use crate::core::{
     AdjustStockInput, AppContext, AuditEntry, Category, DecisionMemoryEntry, DecisionPackage,
-    DecisionRequest, DetectOptions, MovementKind, NewCategory, NewDecisionPackage, NewProduct,
-    NewSupplier, Product, Proposal, Receipt, ResolveDecision, StockMovement, Supplier, Task,
-    TaskFacts, TaskRequest, UndoInput,
+    DecisionRequest, DetectOptions, HelpPrompt, MovementKind, NewCategory, NewDecisionPackage,
+    NewProduct, NewSupplier, Product, Proposal, Receipt, ResolveDecision, StockMovement, Supplier,
+    Task, TaskFacts, TaskRequest, UndoInput,
 };
 use crate::flow::context::ContextRequest;
+use crate::flow::help::HelpSuggestRequest;
 use crate::flow::{self, DecisionOutcome, FlowError, HomeView};
 use crate::gate::{CategoryRepo, MovementLog, SupplierRepo};
 
@@ -24,6 +25,13 @@ use crate::gate::Runtime;
 
 #[cfg(feature = "server")]
 static RUNTIME: tokio::sync::OnceCell<Runtime> = tokio::sync::OnceCell::const_new();
+
+/// Share the process-wide runtime with the server fns so the UI and the REST
+/// API (and CLI) operate on the SAME store instead of two divergent DBs.
+#[cfg(feature = "server")]
+pub fn init_runtime(rt: Runtime) {
+    let _ = RUNTIME.set(rt);
+}
 
 #[cfg(feature = "server")]
 async fn runtime() -> Result<&'static Runtime, ServerFnError> {
@@ -57,6 +65,14 @@ pub async fn list_products(q: Option<String>) -> Result<Vec<Product>, ServerFnEr
             .await
             .map_err(map_err),
     }
+}
+
+#[get("/api/products/images")]
+pub async fn list_image_ids() -> Result<Vec<String>, ServerFnError> {
+    let rt = runtime().await?;
+    flow::list_image_ids(rt.images.as_ref())
+        .await
+        .map_err(map_err)
 }
 
 #[get("/api/products/{id}")]
@@ -354,6 +370,39 @@ pub async fn resolve_package(
             .map_err(map_err)?;
     rt.invalidate_context();
     Ok(out)
+}
+
+#[post("/api/assistant/help")]
+pub async fn suggest_help(req: HelpSuggestRequest) -> Result<Option<HelpPrompt>, ServerFnError> {
+    let rt = runtime().await?;
+    flow::suggest_help(
+        rt.products.as_ref(),
+        rt.harness.as_ref(),
+        rt.decision.as_ref(),
+        rt.decision_fallback.as_ref(),
+        req,
+    )
+    .await
+    .map_err(map_err)
+}
+
+#[post("/api/assistant/help/answer")]
+pub async fn answer_help(
+    prompt: HelpPrompt,
+    choice: String,
+) -> Result<DecisionMemoryEntry, ServerFnError> {
+    let rt = runtime().await?;
+    let entry = flow::answer_help(
+        rt.harness.as_ref(),
+        &crate::gate::SystemClock,
+        &prompt,
+        &choice,
+        "ui",
+    )
+    .await
+    .map_err(map_err)?;
+    rt.invalidate_context();
+    Ok(entry)
 }
 
 #[post("/api/assistant/decisions")]

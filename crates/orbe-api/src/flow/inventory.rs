@@ -4,7 +4,7 @@
 //! caller (wire, server fn, test) controls which adapter to inject.
 
 use crate::core::{DomainError, MovementKind, NewMovement, NewProduct, Product, StockMovement};
-use crate::gate::{ProductRepo, RepoError};
+use crate::gate::{ProductImageRepo, ProductRepo, RepoError};
 
 /// Domain-level error spanning validation (core) and persistence (gate).
 /// Wire/UI map each variant to the right HTTP status / ServerFnError.
@@ -35,6 +35,12 @@ pub async fn create_product(repo: &dyn ProductRepo, new: NewProduct) -> Result<P
 
 pub async fn list_products(repo: &dyn ProductRepo) -> Result<Vec<Product>, FlowError> {
     Ok(repo.list().await?)
+}
+
+/// Product ids that own an optimized image (thumbnails are only requested for
+/// these, so lists never fire 404 image requests).
+pub async fn list_image_ids(images: &dyn ProductImageRepo) -> Result<Vec<String>, FlowError> {
+    Ok(images.list_ids().await?)
 }
 
 /// Products that need restocking (`stock <= min_stock`), lowest stock first.

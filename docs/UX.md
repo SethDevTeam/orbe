@@ -44,10 +44,39 @@ Nav: `Inicio · Inventario · Nuevo · Entrar` (topbar links). Mobile-first, flu
   overrides the default `123`; sessions die on restart. Not a production auth system.
 
 ### Responsive / scroll signals
-- Shell fills `100dvh`: topbar fixed, `.o-main` scrolls with a fixed pill
-  `↕ Hay más contenido — desliza` whenever hidden content exists below and a bottom fade on
-  scrollable lists. ≤ 640 px uses a single scroll surface and full-width stock forms.
+- Shell fills `100dvh`: topbar fixed, **`.o-main` is the only scroll surface in every view**
+  — the product list never scrolls on its own (no nested/double scroll at any width). The
+  fixed pill `↕ Hay más contenido — desliza` appears whenever `.o-main` has hidden content
+  below. ≤ 640 px uses full-width stock forms.
 - No component may be clipped silently: if it can hide, it signals it.
+
+### Product images
+- Each product row has a small inline thumbnail (**placeholder initial** when no image);
+  clicking it opens the lightbox immediately, click outside (or `Cerrar ×`) closes it, with
+  `−`/`+` zoom (1×–5×), a zoom readout and an **Original** button.
+- The list loads the tiny webp thumbnail (`/image/thumb`); the lightbox loads the optimized
+  JPEG (`/image/zoom`, guaranteed **≤ 1 MB**); the preserved original
+  (`/image/original`) is only requested when the user presses **Original**.
+- Detail page: **Subir imagen** validates the file, optimizes server-side (ImageMagick) and
+  reports the resulting sizes (thumb / XL / original).
+
+### Proactive help (orb)
+- The orb occasionally reviews the app state via the decision model and asks **one** help
+  question when a known pattern holds (low stock, dirty proposals, pending decision, empty or
+  large inventory). Options are at most three and ordered **left→right**: negative / most
+  substantial change on the left, neutral wildcard in the middle, positive / idempotent on
+  the right. A 90 s cooldown (server) plus the client loop (45 s) prevents saturating the
+  user's decision capacity; answering records the choice in decision memory.
+
+### Pagination and keyboard navigation
+- The product list loads in **batches of 5** with clear prev/next controls; switching a page is
+  immediate. Rows are compacted to one tight line so a full page fits without scrolling.
+- Lists/tables are fully **keyboard-navigable**: a row selection is maintained and moved with
+  arrows or vim `j`/`k` (`Home`/`End` jump to first/last), `h`/`l` change the page, and `Enter`
+  opens the selected row. Answering a help question also **guides** you to the thing it refers
+  to — the app scrolls to that row/control (if hidden) and blinks a soft glow that fades within
+  3 s. Navigation is disabled while typing or while an overlay (orb/keypad/lightbox) is open,
+  and ignores modifier combos, so keys never collide.
 
 ## 4. Flows (inventory)
 
@@ -134,10 +163,17 @@ Confirmation before writes; undo + audit after. Cost and latency per task are vi
 - Vocabulary (from `visi`, D17): feelings `calm · warm · curious · unsure · delighted ·
   startled · angry · deflated · docile · disdainful · neutral`; activities `idle · listening ·
   thinking · speaking · working`; gaze toward the suggested control; motion `hold/over/settle`.
+- **Born from the "O":** the brand `Orbe` uses the round Poppins face (the `O` is a perfect
+  circle); on launch (or explicit call) the orb emerges from the brand `O`, which fades away
+  for ≤ 5 s and returns subtly. `Llamar al orbe` re-summons it the same way.
 - **Floating character:** the orb sits over the whole app (fixed, Clippy-style) with its own
   font (Chakra Petch), WebGL flow shader and glassy popup; clicking opens its dialog with the
-  current TLDR; dragging moves it with inertia/bounce; a strong flick or dropping it in the
-  bottom-center dock hides it. Sounds and haptics are **on by default** (no toggle).
+  current TLDR/help. Dragging moves/repositions it with inertia and bounce and **never hides
+  it**; it only disappears when a strong flick (> 1600 px/s) carries it **off screen**.
+  Sounds and haptics are **on by default** (no toggle).
+- **Hold to listen:** holding the orb (> 450 ms) opens a listening popup with a pulsing
+  microphone icon; the popup fills with the local transcript (Hex, on-device) and fills the
+  focused input if there was one. Releasing the orb ends the recording and transcribes.
 - **Hide streak:** hidden once → returns slowly in 6 s; hidden again → 36 s (streak persists
   across auto-returns); hidden a third time → stays hidden until the `Llamar al orbe` handle
   is clicked or the window regains focus/app reopen after 60 s. Explicit call resets the

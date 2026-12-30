@@ -36,6 +36,17 @@ DEFINE FIELD IF NOT EXISTS kind_str ON TABLE stock_movement TYPE string     ASSE
 DEFINE FIELD IF NOT EXISTS reason   ON TABLE stock_movement TYPE string     ASSERT $value != NONE;
 DEFINE FIELD IF NOT EXISTS at       ON TABLE stock_movement TYPE datetime   DEFAULT time::now();
 
+-- ─── product images: optimized thumb + XL (≤1MB) + original copy for zoom ──
+DEFINE TABLE IF NOT EXISTS product_image SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS thumb          ON TABLE product_image TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS xl             ON TABLE product_image TYPE string ASSERT $value != NONE;
+DEFINE FIELD IF NOT EXISTS original       ON TABLE product_image TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS mime_original  ON TABLE product_image TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS thumb_bytes    ON TABLE product_image TYPE int DEFAULT 0;
+DEFINE FIELD IF NOT EXISTS xl_bytes       ON TABLE product_image TYPE int DEFAULT 0;
+DEFINE FIELD IF NOT EXISTS original_bytes ON TABLE product_image TYPE int DEFAULT 0;
+DEFINE FIELD IF NOT EXISTS at             ON TABLE product_image TYPE datetime DEFAULT time::now();
+
 -- ─── harness: receipts (idempotency + undo, JSON payload) ─────────────────
 DEFINE TABLE IF NOT EXISTS receipt SCHEMAFULL;
 DEFINE FIELD IF NOT EXISTS idem_key ON TABLE receipt TYPE string ASSERT $value != NONE;

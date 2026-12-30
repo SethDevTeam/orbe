@@ -267,11 +267,55 @@ curl -s "${AHDR[@]}" "$REST/$DSKU" | jqp "assert d['price_cents']==0" \
 code -X DELETE "$REST/$DSKU" >/dev/null
 code -X DELETE "$REST/$HSKU" >/dev/null
 
+# ── Product images (optimize ≤1MB + original) and proactive help ─────────────
+if command -v magick >/dev/null 2>&1; then
+    ISKU="img-$$"
+    curl -s "${AHDR[@]}" -X POST "$REST" -H 'Content-Type: application/json' \
+        -d '{"sku":"'"$ISKU"'","name":"Image Product","price_cents":900,"stock":1,"min_stock":5}' >/dev/null
+    IMG_SRC="/tmp/orbe-smoke-$ISKU.png"
+    magick -size 1200x900 gradient:purple-black "$IMG_SRC"
+    curl -s "${AHDR[@]}" -X POST "$REST/$ISKU/image" -H 'Content-Type: image/png' --data-binary "@$IMG_SRC" \
+        | jqp "assert d['bytes']['thumb']>0 and d['bytes']['xl']<=1048576 and d['bytes']['original']>0" \
+        && ok "image upload → optimized webp thumb + XL ≤1MB + original" || fail "image upload"
+    curl -s "${AHDR[@]}" "$BASE/api/v1/inventory/images" | jqp "assert '$ISKU' in d['ids']" \
+        && ok "image list → includes uploaded product id" || fail "image list ids"
+    [[ "$(curl -s "${AHDR[@]}" -o /dev/null -w '%{content_type}' "$REST/$ISKU/image/thumb")" == "image/webp" ]] \
+        && ok "image GET thumb → image/webp" || fail "image thumb content-type"
+    [[ "$(curl -s "${AHDR[@]}" -o /dev/null -w '%{content_type}' "$REST/$ISKU/image/zoom")" == "image/jpeg" ]] \
+        && ok "image GET zoom → image/jpeg" || fail "image zoom content-type"
+    ZSMALL=$(curl -s "${AHDR[@]}" -o /tmp/orbe-z.jpg -w '%{size_download}' "$REST/$ISKU/image/zoom")
+    [[ "$ZSMALL" -le 1048576 ]] && ok "image zoom ≤ 1MB ($ZSMALL B)" || fail "image zoom too big: $ZSMALL"
+    [[ "$(curl -s "${AHDR[@]}" -o /dev/null -w '%{size_download}' "$REST/$ISKU/image/original")" -eq "$(stat -c%s "$IMG_SRC")" ]] \
+        && ok "image original keeps source bytes for zoom" || fail "image original size mismatch"
+    code -X POST "$REST/$ISKU/image" -H 'Content-Type: text/plain' --data-binary 'not an image' >/dev/null
+    [[ "$(code -X POST "$REST/$ISKU/image" -H 'Content-Type: image/png' --data-binary 'not an image')" == "422" ]] \
+        && ok "image upload invalid → 422" || fail "image invalid not 422"
+
+    # Proactive help: low stock pattern (1 <= 5) triggers a ≤3 ordered prompt.
+    HELP=$(curl -s "${AHDR[@]}" -X POST "$ASST/help" -H 'Content-Type: application/json' -d '{"route":"/inventory"}')
+    echo "$HELP" | jqp "assert d['pattern']=='low-stock' and len(d['options'])<=3 and d['options'][0]['tone']=='negative' and d['options'][len(d['options'])-1]['tone']=='positive'" \
+        && ok "proactive help → ordered ≤3 options (negative left … positive right)" || fail "proactive help prompt"
+    HKEY=$(echo "$HELP" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d['options'][0]['key'])")
+    echo "$HELP" | python3 -c "import sys,json;d=json.load(sys.stdin);print(json.dumps({'prompt':d,'choice':'$HKEY','actor':'smoke'}))" > /tmp/orbe-help-body.json
+    curl -s "${AHDR[@]}" -X POST "$ASST/help/answer" -H 'Content-Type: application/json' --data-binary @/tmp/orbe-help-body.json \
+        | jqp "assert d['choice']=='$HKEY'" \
+        && ok "proactive help answer → decision memory" || fail "proactive help answer"
+    code -X DELETE "$REST/$ISKU" >/dev/null
+    rm -f "$IMG_SRC" /tmp/orbe-z.jpg /tmp/orbe-help-body.json
+fi
+
+c=$(code -X POST "$ASST/transcribe" -H 'Content-Type: audio/webm' --data-binary '')
+[[ "$c" == "503" || "$c" == "422" ]] && ok "assistant transcribe empty audio → 503" || fail "transcribe empty → $c"
+
 # ── RPC: happy paths only (Dioxus wraps failures as 500) ─────────────────────
 RSKU="rpc-$(date +%s)-$$"
 curl -s "${AHDR[@]}" -X POST "$RPC" -H 'Content-Type: application/json' \
     -d '{"new":{"sku":"'"$RSKU"'","name":"Rpc","price_cents":900,"stock":3,"min_stock":1}}' \
     | jqp "assert d['id']=='$RSKU'" && ok "RPC create_product" || fail "RPC create_product"
+
+# UI server fns and REST must share one store (no divergent DBs).
+curl -s "${AHDR[@]}" "$REST" | jqp "assert any(p['id']=='$RSKU' for p in d)" \
+    && ok "RPC product visible via REST (shared runtime)" || fail "RPC/REST runtime split"
 
 curl -s "${AHDR[@]}" -X POST "$RPC/$RSKU/stock" -H 'Content-Type: application/json' \
     -d '{"kind":"in","qty":2,"reason":"rpc"}' \

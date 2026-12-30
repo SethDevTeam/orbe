@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod context;
 pub mod decision;
 pub mod dirty;
+pub mod help;
 pub mod home;
 pub mod inventory;
 
@@ -25,8 +26,9 @@ pub use catalog::{
 pub use context::{capture_context, context_scope, ContextRequest};
 pub use decision::{decide, DecisionOutcome};
 pub use dirty::detect_dirty_data;
+pub use help::{answer_help, suggest_help, HelpSuggestRequest};
 pub use home::{build_home, create_package, resolve_decision_package, HomeView};
 pub use inventory::{
-    adjust_stock, create_product, delete_product, get_product, list_products, low_stock_alerts,
-    search_products, update_product, FlowError,
+    adjust_stock, create_product, delete_product, get_product, list_image_ids, list_products,
+    low_stock_alerts, search_products, update_product, FlowError,
 };

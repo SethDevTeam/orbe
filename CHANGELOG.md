@@ -10,6 +10,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Single-scroll rule: the product list no longer scrolls on its own anywhere; `.o-main` is
+  the only scroll surface per view with its overflow pill.
+- Brand `Orbe` now uses round **Poppins** (`--o-font-brand`); the orb is born from the brand
+  `O`: the white `O` morphs into the orb — scaling from the letter's size to the orb's size in
+  under 1 s — then glides to its resting spot, and the letter reappears subtly. Orb hides only
+  when a strong flick carries it off screen (drop/drag only repositions); hold (> 450 ms) opens
+  a listening popup with pulsing mic and live transcript, release transcribes locally via
+  **Hex** (`POST /api/v1/assistant/transcribe`, `hex transcribe --json`).
+- Product images: inline thumbnail with placeholder + click-to-open lightbox (click outside
+  closes) with zoom 1×–5× and Original button; upload validates/optimizes via ImageMagick to
+  webp thumb + ≤1 MB JPEG XL + preserved original (served on demand via
+  `/image/thumb|zoom|original`, stored in `product_image`).
+- Proactive help: pattern bank (low stock, dirty data, pending decision, empty, many
+  products) + decision model chooses one question; ≤3 answers ordered negative-left …
+  positive/idempotent-right; 90 s cooldown; answers stored in decision memory. Answering now
+  also **guides** you to the thing it refers to: the app scrolls to that row/control (if hidden)
+  and blinks a soft glow that fades away within 3 s.
+- Product list is **paginated** in batches of 5 with clear prev/next controls and immediate
+  page switching; rows are compacted to a single tight line so a full page fits without
+  scrolling (no inner or outer scroll for a page of products).
+- **Keyboard navigation** for lists/tables: a maintained row selection you can move with
+  arrows or vim `j`/`k` (and `Home`/`End`), page with `h`/`l`, and open with `Enter`. It skips
+  inputs, overlays (orb/keypad/lightbox) and modifier combos, so it never collides with typing.
+- **Fix:** UI server fns and the REST/CLI API now share one process-wide runtime instead of
+  booting two separate in-memory stores; products/images created via the API/CLI appear in the
+  UI and vice versa.
 - Keypad is now a transformation of the qty field: the field itself becomes the edited value
   (`is-editing` highlight, live digits, no duplicate popup display); the compact popup is an
   anchored popover that renders below the field or flips above it near the bottom edge and

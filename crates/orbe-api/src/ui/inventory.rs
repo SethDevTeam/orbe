@@ -4,20 +4,22 @@ use dioxus::prelude::*;
 
 use crate::core::{
     orb_state_for_task, tldr_from_receipt, tldr_from_task, AdjustStockInput, AppContext,
-    DecisionStatus, DomNode, MovementKind, NewProduct, OrbState, Product, Receipt, ResolveDecision,
-    StockMovement, UndoInput,
+    DecisionStatus, DomNode, HelpPrompt, MovementKind, NewProduct, OrbState, Product, Receipt,
+    ResolveDecision, StockMovement, UndoInput,
 };
 use crate::flow::context::ContextRequest;
+use crate::flow::help::HelpSuggestRequest;
 use crate::ui::feedback::{OrbOverlay, TldrView};
 use crate::ui::qty::{Keypad, Qty};
 use crate::ui::server_fns::{
-    apply_stock_adjustment as apply_stock_adjustment_fn,
+    answer_help as answer_help_fn, apply_stock_adjustment as apply_stock_adjustment_fn,
     capture_app_context as capture_app_context_fn, create_product as create_product_fn,
     get_product as get_product_fn, home as home_fn, list_alerts as list_alerts_fn,
-    list_categories as list_categories_fn, list_movements as list_movements_fn,
-    list_products as list_products_fn, list_suppliers as list_suppliers_fn,
-    list_tasks as list_tasks_fn, new_idempotency_key as new_key_fn,
-    resolve_package as resolve_package_fn, undo_receipt as undo_receipt_fn,
+    list_categories as list_categories_fn, list_image_ids as list_image_ids_fn,
+    list_movements as list_movements_fn, list_products as list_products_fn,
+    list_suppliers as list_suppliers_fn, list_tasks as list_tasks_fn,
+    new_idempotency_key as new_key_fn, resolve_package as resolve_package_fn,
+    suggest_help as suggest_help_fn, undo_receipt as undo_receipt_fn,
 };
 
 type ProductsResource = Resource<Result<Vec<Product>, ServerFnError>>;
@@ -53,6 +55,26 @@ pub fn Shell() -> Element {
         .map(|t| orb_state_for_task(t.state, None))
         .unwrap_or_else(OrbState::idle);
     let orb_tldr = latest_task.as_ref().map(tldr_from_task);
+    let mut help = use_signal(|| Option::<HelpPrompt>::None);
+
+    // Proactive help: after idle, ask the harness (patterns + decision model)
+    // for one help question; never more than one per 90 s (server + loop).
+    use_future(move || async move {
+        sleep_ms(9_000).await;
+        loop {
+            if help.peek().is_none() {
+                let req = HelpSuggestRequest {
+                    route: "/inventory".into(),
+                    context: None,
+                };
+                if let Ok(Some(p)) = suggest_help_fn(req).await {
+                    help.set(Some(p));
+                    let _ = document::eval("if (window.__orbeOpen) window.__orbeOpen();").await;
+                }
+            }
+            sleep_ms(45_000).await;
+        }
+    });
 
     // Scroll affordance: toggles the page hint and each scrollable list's
     // bottom fade whenever hidden content exists below the fold.
@@ -87,6 +109,92 @@ pub fn Shell() -> Element {
                         .observe(document.body, { childList: true, subtree: true });
                     attach();
                     update();
+                    // Broken/missing product images keep the placeholder visible.
+                    document.addEventListener('error', (e) => {
+                        const t = e.target;
+                        if (t && t.classList && (t.classList.contains('o-thumb__img') || t.classList.contains('o-detail__thumb'))) {
+                            t.style.opacity = '0';
+                        }
+                    }, true);
+                })();
+                "#,
+            )
+            .await;
+        });
+    });
+
+    // Keyboard navigation for lists/tables: arrows + vim j/k/h/l + Enter, with
+    // a maintained row selection. Bound once; skips inputs, overlays and
+    // modifier combos so it never collides with typing or the orb/keypad.
+    use_effect(|| {
+        spawn(async move {
+            let _ = document::eval(
+                r#"
+                (() => {
+                    if (window.__orbeNavBound) return;
+                    window.__orbeNavBound = true;
+                    const selById = {};
+                    const rowsOf = (c) => Array.from(c.querySelectorAll('[data-navrow]'));
+                    const editable = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+                    const overlayOpen = () => !!(document.querySelector('.o-keypad-backdrop, .o-lightbox') ||
+                        (document.getElementById('o-orb') && document.getElementById('o-orb').dataset.open === 'true'));
+                    const mark = (c, row) => {
+                        const rs = rowsOf(c);
+                        rs.forEach((r) => {
+                            const on = r === row;
+                            r.classList.toggle('is-nav-selected', on);
+                            r.setAttribute('aria-selected', on ? 'true' : 'false');
+                            r.setAttribute('tabindex', on ? '0' : '-1');
+                        });
+                    };
+                    const selectRow = (c, row, focus) => {
+                        if (!row) return;
+                        selById[c.getAttribute('data-navlist')] = row.getAttribute('data-navrow');
+                        mark(c, row);
+                        if (focus) row.focus({ preventScroll: true });
+                        row.scrollIntoView({ block: 'nearest' });
+                    };
+                    const currentRow = (c) => {
+                        const rs = rowsOf(c);
+                        const id = selById[c.getAttribute('data-navlist')];
+                        if (id) { const r = rs.find((x) => x.getAttribute('data-navrow') === id); if (r) return r; }
+                        return null;
+                    };
+                    const activeList = () => {
+                        const ae = document.activeElement;
+                        if (ae) { const c = ae.closest('[data-navlist]'); if (c) return c; }
+                        return Array.from(document.querySelectorAll('[data-navlist]')).find((c) => c.offsetParent !== null) || null;
+                    };
+                    document.addEventListener('keydown', (e) => {
+                        if (editable(e.target) || overlayOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
+                        const c = activeList();
+                        if (!c) return;
+                        const rs = rowsOf(c);
+                        if (!rs.length) return;
+                        const cur = currentRow(c);
+                        const i = cur ? rs.indexOf(cur) : -1;
+                        const prev = document.querySelector('.o-pager button[aria-label="Página anterior"]');
+                        const next = document.querySelector('.o-pager button[aria-label="Página siguiente"]');
+                        let handled = true;
+                        if (e.key === 'ArrowDown' || e.key === 'j') selectRow(c, rs[i < 0 ? 0 : Math.min(i + 1, rs.length - 1)], true);
+                        else if (e.key === 'ArrowUp' || e.key === 'k') selectRow(c, rs[i < 0 ? rs.length - 1 : Math.max(i - 1, 0)], true);
+                        else if (e.key === 'Home') selectRow(c, rs[0], true);
+                        else if (e.key === 'End') selectRow(c, rs[rs.length - 1], true);
+                        else if (e.key === 'ArrowLeft' || e.key === 'h') { if (prev && !prev.disabled) prev.click(); else handled = false; }
+                        else if (e.key === 'ArrowRight' || e.key === 'l') { if (next && !next.disabled) next.click(); else handled = false; }
+                        else if (e.key === 'Enter') { const link = cur && cur.querySelector('a[href]'); if (link) link.click(); else handled = false; }
+                        else handled = false;
+                        if (handled) e.preventDefault();
+                    });
+                    // Re-apply the stored selection after re-renders / pagination.
+                    new MutationObserver(() => {
+                        document.querySelectorAll('[data-navlist]').forEach((c) => {
+                            const id = selById[c.getAttribute('data-navlist')];
+                            if (!id) return;
+                            const row = rowsOf(c).find((x) => x.getAttribute('data-navrow') === id);
+                            if (row && !row.classList.contains('is-nav-selected')) mark(c, row);
+                        });
+                    }).observe(document.body, { childList: true, subtree: true });
                 })();
                 "#,
             )
@@ -97,7 +205,10 @@ pub fn Shell() -> Element {
     rsx! {
         div { class: "o-shell",
             header { class: "o-topbar",
-                h1 { class: "o-topbar__title", "Orbe" }
+                h1 { class: "o-topbar__title",
+                    span { id: "o-brand-o", class: "o-brand__o", "O" }
+                    span { class: "o-brand__rest", "rbe" }
+                }
                 nav { class: "o-nav",
                     // Plain anchors: a `#[layout]` component renders outside the
                     // router scope, where `Link` panics ("no parent router").
@@ -117,7 +228,31 @@ pub fn Shell() -> Element {
             hidden: true,
             "↕ Hay más contenido — desliza"
         }
-        OrbOverlay { state: orb_state, tldr: orb_tldr }
+        OrbOverlay {
+            state: orb_state,
+            tldr: orb_tldr,
+            help: help(),
+            on_help_choice: move |key: String| {
+                let prompt = help.peek().clone();
+                async move {
+                    let target = prompt.as_ref().map(|p| p.target.clone()).unwrap_or_default();
+                    if let Some(p) = prompt {
+                        let _ = answer_help_fn(p, key).await;
+                    }
+                    help.set(None);
+                    let _ = document::eval("if (window.__orbeClose) window.__orbeClose();").await;
+                    // Guide the user to the thing this answer refers to: scroll
+                    // to it (if hidden) and blink a glow that fades within 3 s.
+                    if !target.is_empty() {
+                        let _ = document::eval(&format!(
+                            "if (window.__orbeGuide) window.__orbeGuide({});",
+                            serde_json::to_string(&target).unwrap_or_else(|_| "\"\"".into())
+                        ))
+                        .await;
+                    }
+                }
+            },
+        }
     }
 }
 
@@ -310,6 +445,8 @@ pub fn Home() -> Element {
 #[component]
 pub fn Inventory() -> Element {
     let mut query = use_signal(String::new);
+    let mut page = use_signal(|| 1usize);
+    const PER_PAGE: usize = 5;
     let products = use_resource(move || {
         let q = query.read().trim().to_string();
         async move {
@@ -318,6 +455,27 @@ pub fn Inventory() -> Element {
         }
     });
     let alerts = use_resource(|| async { list_alerts_fn().await });
+    let image_ids = use_resource(|| async { list_image_ids_fn().await });
+    let image_ids_vec = image_ids
+        .read()
+        .as_ref()
+        .cloned()
+        .and_then(|r| r.ok())
+        .unwrap_or_default();
+
+    // Client-side pagination: slice the loaded list to the current page so a
+    // page shows at most PER_PAGE compact rows (no inner/outer scrolling).
+    let (page_items, cur_page, total_pages, list_total) = match products.read().as_ref() {
+        Some(Ok(list)) => {
+            let total = list.len();
+            let pages = total.div_ceil(PER_PAGE).max(1);
+            let cur = page.read().clamp(1, pages);
+            let start = (cur - 1) * PER_PAGE;
+            let end = (start + PER_PAGE).min(total);
+            (list[start..end].to_vec(), cur, pages, total)
+        }
+        _ => (Vec::new(), 1, 1, 0),
+    };
 
     rsx! {
         match alerts.read().as_ref() {
@@ -358,16 +516,43 @@ pub fn Inventory() -> Element {
                 placeholder: "Buscar por SKU, nombre o categoría…",
                 "aria-label": "Buscar productos",
                 value: "{query}",
-                oninput: move |e| query.set(e.value()),
+                oninput: move |e| {
+                    query.set(e.value());
+                    page.set(1);
+                },
             }
             div { class: "o-card__body o-card__body--fill",
                 match products.read().as_ref() {
                     Some(Ok(list)) if list.is_empty() => rsx! { p { "Sin productos." } },
-                    Some(Ok(list)) => rsx! {
-                        if list.len() > 4 {
-                            p { class: "o-scroll-hint", "↕ Desliza la lista · {list.len()} productos" }
+                    Some(Ok(_)) => rsx! {
+                        ProductList { items: page_items.clone(), reload: products, image_ids: image_ids_vec.clone() }
+                        div { class: "o-pager", role: "navigation", "aria-label": "Paginación de productos",
+                            button {
+                                class: "o-btn o-btn--ghost",
+                                r#type: "button",
+                                "aria-label": "Página anterior",
+                                disabled: cur_page <= 1,
+                                onclick: move |_| {
+                                    let p = cur_page.saturating_sub(1).max(1);
+                                    page.set(p);
+                                },
+                                "←"
+                            }
+                            span { class: "o-pager__info",
+                                "Página {cur_page} de {total_pages} · {list_total} productos"
+                            }
+                            button {
+                                class: "o-btn o-btn--ghost",
+                                r#type: "button",
+                                "aria-label": "Página siguiente",
+                                disabled: cur_page >= total_pages,
+                                onclick: move |_| {
+                                    let p = (cur_page + 1).min(total_pages);
+                                    page.set(p);
+                                },
+                                "→"
+                            }
                         }
-                        ProductList { items: list.clone(), reload: products }
                     },
                     Some(Err(e)) => rsx! { p { class: "o-error", "Error: {e}" } },
                     None => rsx! { p { "Cargando…" } },
@@ -423,12 +608,16 @@ fn ContextIndicator(search: String) -> Element {
 }
 
 #[component]
-fn ProductList(items: Vec<Product>, reload: ProductsResource) -> Element {
+fn ProductList(items: Vec<Product>, reload: ProductsResource, image_ids: Vec<String>) -> Element {
     rsx! {
         div { class: "o-scroll-wrap", "data-more": "false",
-            ul { class: "o-list o-list--scroll",
+            ul { class: "o-list o-list--scroll", "data-navlist": "products",
                 for p in items {
-                    ProductCard { product: p, reload }
+                    ProductCard {
+                        has_image: image_ids.contains(&p.id),
+                        product: p,
+                        reload,
+                    }
                 }
             }
         }
@@ -436,7 +625,7 @@ fn ProductList(items: Vec<Product>, reload: ProductsResource) -> Element {
 }
 
 #[component]
-fn ProductCard(product: Product, reload: ProductsResource) -> Element {
+fn ProductCard(product: Product, reload: ProductsResource, has_image: bool) -> Element {
     let mut qty = use_signal(Qty::initial);
     let shake = use_signal(|| false);
     let mut keypad_open = use_signal(|| false);
@@ -445,12 +634,37 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
     let mut reason = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
     let mut receipt = use_signal(|| Option::<Receipt>::None);
+    let mut lightbox = use_signal(|| false);
+    let mut zoom = use_signal(|| 1.0f64);
+    let mut use_orig = use_signal(|| false);
 
     let pid = product.id.clone();
 
     rsx! {
-        li { class: "o-card o-card--row o-stock-row",
+        li { class: "o-card o-card--row o-stock-row", "data-navrow": "{product.id}",
             div { class: "o-card__body",
+                button {
+                    r#type: "button",
+                    class: "o-thumb",
+                    "aria-label": "Ampliar imagen de {product.name}",
+                    onclick: move |_| {
+                        if !has_image {
+                            return;
+                        }
+                        zoom.set(1.0);
+                        use_orig.set(false);
+                        lightbox.set(true);
+                    },
+                    span { class: "o-thumb__ph", "{product.name.chars().next().unwrap_or('?')}" }
+                    if has_image {
+                        img {
+                            class: "o-thumb__img",
+                            src: "/api/v1/inventory/products/{product.id}/image/thumb",
+                            alt: "{product.name}",
+                            loading: "lazy",
+                        }
+                    }
+                }
                 Link { to: Route::InventoryDetail { id: product.id.clone() }, class: "o-card__link",
                     strong { "{product.sku}" }
                 }
@@ -602,6 +816,71 @@ fn ProductCard(product: Product, reload: ProductsResource) -> Element {
         }
         if *keypad_open.read() {
             KeypadPopup { buf: keypad_buf, qty, open: keypad_open, prev: keypad_prev }
+        }
+        if *lightbox.read() {
+            div {
+                class: "o-lightbox",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": "Imagen de {product.name}",
+                onclick: move |_| lightbox.set(false),
+                div {
+                    class: "o-lightbox__panel",
+                    onclick: move |e| e.stop_propagation(),
+                    div { class: "o-lightbox__stage",
+                        span { class: "o-thumb__ph", "{product.name.chars().next().unwrap_or('?')}" }
+                        img {
+                            class: "o-lightbox__img",
+                            style: "transform: scale({zoom});",
+                            src: if *use_orig.read() {
+                                format!("/api/v1/inventory/products/{}/image/original", product.id)
+                            } else {
+                                format!("/api/v1/inventory/products/{}/image/zoom", product.id)
+                            },
+                            alt: "{product.name}",
+                        }
+                    }
+                    div { class: "o-lightbox__ctrl",
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            "aria-label": "Reducir",
+                            onclick: move |_| {
+                                let z = (*zoom.peek() - 0.5).max(1.0);
+                                zoom.set(z);
+                            },
+                            "−"
+                        }
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            "aria-label": "Ampliar",
+                            onclick: move |_| {
+                                let z = (*zoom.peek() + 0.5).min(5.0);
+                                zoom.set(z);
+                            },
+                            "+"
+                        }
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            onclick: move |_| {
+                                use_orig.set(true);
+                                let z = (*zoom.peek()).max(2.0);
+                                zoom.set(z);
+                            },
+                            "Original"
+                        }
+                        span { class: "o-lightbox__zoom", "{zoom.read():.1}x" }
+                        button {
+                            class: "o-btn o-btn--ghost",
+                            r#type: "button",
+                            onclick: move |_| lightbox.set(false),
+                            "Cerrar ×"
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -816,6 +1095,80 @@ pub fn InventoryDetail(id: String) -> Element {
         let id = id_moves.clone();
         async move { list_movements_fn(id).await }
     });
+    let id_img = id.clone();
+    let image_ids = use_resource(move || {
+        let id = id_img.clone();
+        async move { list_image_ids_fn().await.map(|ids| ids.contains(&id)) }
+    });
+    let has_image = image_ids
+        .read()
+        .as_ref()
+        .cloned()
+        .and_then(|r| r.ok())
+        .unwrap_or(false);
+
+    // Image upload: raw file → server optimization (webp thumb + ≤1MB XL +
+    // original copy) → preview refresh. Bound once in JS.
+    let id_upload = id.clone();
+    use_effect(move || {
+        let pid = id_upload.clone();
+        spawn(async move {
+            let pid_json = serde_json::to_string(&pid).unwrap_or_else(|_| "\"\"".into());
+            let js = format!(
+                r#"
+                (() => {{
+                    const pid = {pid_json};
+                    const input = document.getElementById('o-prod-img-input');
+                    const status = document.getElementById('o-prod-img-status');
+                    const preview = document.getElementById('o-prod-img-preview');
+                    const pick = document.getElementById('o-prod-img-pick');
+                    if (pick && !pick.dataset.bound) {{
+                        pick.dataset.bound = '1';
+                        pick.addEventListener('click', () => input && input.click());
+                    }}
+                    if (input && !input.dataset.bound) {{
+                        input.dataset.bound = '1';
+                        input.addEventListener('change', async () => {{
+                            const f = input.files && input.files[0];
+                            if (!f) return;
+                            if (status) status.textContent = 'Optimizando…';
+                            try {{
+                                const r = await fetch('/api/v1/inventory/products/' + encodeURIComponent(pid) + '/image', {{
+                                    method: 'POST', credentials: 'include',
+                                    headers: {{ 'Content-Type': f.type || 'image/png' }}, body: f,
+                                }});
+                                const data = await r.json().catch(() => ({{}}));
+                                if (!r.ok) {{
+                                    if (status) status.textContent = data.error || ('Error ' + r.status);
+                                    return;
+                                }}
+                                if (status) status.textContent = 'Optimizada · mini ' + data.bytes.thumb + ' B · XL ' + data.bytes.xl + ' B · original ' + data.bytes.original + ' B';
+                                const src = '/api/v1/inventory/products/' + encodeURIComponent(pid) + '/image/thumb?t=' + Date.now();
+                                if (preview) {{
+                                    preview.style.opacity = '1';
+                                    preview.src = src;
+                                }} else {{
+                                    const stage = document.getElementById('o-prod-img-stage');
+                                    if (stage) {{
+                                        const img = document.createElement('img');
+                                        img.id = 'o-prod-img-preview';
+                                        img.className = 'o-detail__thumb';
+                                        img.alt = 'Imagen del producto';
+                                        img.src = src;
+                                        stage.appendChild(img);
+                                    }}
+                                }}
+                            }} catch (e) {{
+                                if (status) status.textContent = 'Error de red';
+                            }}
+                        }});
+                    }}
+                }})();
+                "#
+            );
+            let _ = document::eval(&js).await;
+        });
+    });
 
     rsx! {
         section { class: "o-card",
@@ -841,6 +1194,32 @@ pub fn InventoryDetail(id: String) -> Element {
                     },
                     Some(Err(e)) => rsx! { p { class: "o-error", "Error: {e}" } },
                     None => rsx! { p { "Cargando…" } },
+                }
+                div { class: "o-prod-img",
+                    div { class: "o-prod-img__stage", id: "o-prod-img-stage",
+                        span { class: "o-thumb__ph", "◈" }
+                        if has_image {
+                            img {
+                                id: "o-prod-img-preview",
+                                class: "o-detail__thumb",
+                                src: "/api/v1/inventory/products/{id}/image/thumb",
+                                alt: "Imagen del producto",
+                            }
+                        }
+                    }
+                    div { class: "o-prod-img__side",
+                        button { id: "o-prod-img-pick", class: "o-btn o-btn--ghost", r#type: "button", "Subir imagen" }
+                        input {
+                            id: "o-prod-img-input",
+                            r#type: "file",
+                            accept: "image/*",
+                            class: "o-sr-only",
+                            "aria-label": "Subir imagen del producto",
+                        }
+                        span { id: "o-prod-img-status", class: "o-card__meta",
+                            "Se valida y optimiza: thumb webp + XL ≤1MB + original para zoom."
+                        }
+                    }
                 }
             }
         }

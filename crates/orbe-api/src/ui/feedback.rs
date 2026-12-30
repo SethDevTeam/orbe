@@ -9,7 +9,7 @@
 
 use dioxus::prelude::*;
 
-use crate::core::{confidence_label, OrbActivity, OrbFeel, OrbState, Tldr};
+use crate::core::{confidence_label, HelpPrompt, HelpTone, OrbActivity, OrbFeel, OrbState, Tldr};
 
 fn feel_slug(f: OrbFeel) -> &'static str {
     match f {
@@ -39,7 +39,12 @@ fn activity_slug(a: OrbActivity) -> &'static str {
 
 /// Floating orb character: shader bubble + own popup + drag/hide physics.
 #[component]
-pub fn OrbOverlay(state: OrbState, tldr: Option<Tldr>) -> Element {
+pub fn OrbOverlay(
+    state: OrbState,
+    tldr: Option<Tldr>,
+    help: Option<HelpPrompt>,
+    on_help_choice: EventHandler<String>,
+) -> Element {
     let feel = feel_slug(state.feeling);
     let activity = activity_slug(state.activity);
     let message = state.message.clone();
@@ -73,6 +78,36 @@ pub fn OrbOverlay(state: OrbState, tldr: Option<Tldr>) -> Element {
             }
             div { id: "o-orb-popup", class: "o-orb-popup", role: "dialog", "aria-label": "Orbe",
                 p { class: "o-orb-popup__msg", "{message}" }
+                div { id: "o-orb-listen", class: "o-orb-listen", hidden: true,
+                    span { class: "o-orb-mic", "aria-hidden": "true",
+                        svg { view_box: "0 0 24 24", width: "18", height: "18", fill: "currentColor",
+                            rect { x: "9", y: "3", width: "6", height: "11", rx: "3" }
+                            path { d: "M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }
+                        }
+                    }
+                    p { id: "o-orb-transcript", class: "o-orb-transcript", "Escuchando…" }
+                }
+                if let Some(h) = help {
+                    div { class: "o-orb-help",
+                        p { class: "o-orb-help__q", "{h.question}" }
+                        div { class: "o-orb-help__opts",
+                            // Left→right: negative/heavy … neutral … positive/idempotent.
+                            for o in h.options.iter() {
+                                button {
+                                    key: "{o.key}",
+                                    class: if o.tone == HelpTone::Negative { "o-orb-help__btn is-negative" } else if o.tone == HelpTone::Positive { "o-orb-help__btn is-positive" } else { "o-orb-help__btn is-neutral" },
+                                    r#type: "button",
+                                    title: "{o.detail}",
+                                    onclick: {
+                                        let key = o.key.clone();
+                                        move |_| on_help_choice.call(key.clone())
+                                    },
+                                    "{o.label}"
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Some(t) = tldr {
                     p { class: "o-orb-popup__headline", "{t.headline}" }
                     if let Some(a) = t.action.as_ref() {
@@ -244,13 +279,55 @@ const ORB_JS: &str = r#"
   }).observe(root, { attributes: true, attributeFilter: ['data-message'] });
   bubble.addEventListener('pointerdown', unlock, { passive: true });
 
+  // ── Brand "O": the orb is born from it and the letter hides briefly ─────
+  const brand = document.getElementById('o-brand-o');
+  let brandTimer = 0;
+  function brandAway(ms) {
+    if (!brand) return;
+    brand.classList.add('is-away');
+    clearTimeout(brandTimer);
+    brandTimer = setTimeout(() => brand.classList.remove('is-away'), ms || 3400);
+  }
+  function brandCenter() {
+    if (!brand || brand.classList.contains('is-away')) return null;
+    const r = brand.getBoundingClientRect();
+    if (!r.width) return null;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }
+  // The white "O" morphs into the orb: grow from O-size to orb-size in <1 s
+  // (crossfading the letter out), then glide to the resting position.
+  function morphFromBrand(origin, target) {
+    const ox = origin.x - SIZE / 2, oy = origin.y - SIZE / 2;
+    brandAway(3400);
+    if (reduce) {
+      bubble.style.transform = `translate(${target.x}px, ${target.y}px) scale(1)`;
+      bubble.style.opacity = '1';
+      return;
+    }
+    bubble.style.transform = `translate(${ox}px, ${oy}px) scale(0.32)`;
+    bubble.style.opacity = '0';
+    bubble.style.transition = 'transform 680ms var(--o-ease), opacity 460ms ease';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      bubble.style.transform = `translate(${ox}px, ${oy}px) scale(1)`;
+      bubble.style.opacity = '1';
+    }));
+    setTimeout(() => {
+      bubble.style.transition = 'transform 1500ms cubic-bezier(0.22, 1, 0.36, 1)';
+      bubble.style.transform = `translate(${target.x}px, ${target.y}px) scale(1)`;
+      setTimeout(() => { bubble.style.transition = ''; bubble.style.opacity = ''; }, 1600);
+    }, 700);
+  }
+
   // ── Position + drag physics (BubbleStatus-style) ────────────────────────
   const KEY = 'orbe.orb';
   const SIZE = 64, GAP = 10, EDGE = 8;
   const flickSpeed = 1600, clickMax = 6, dragMin = 4;
   const FRICTION = 0.92, RESTITUTION = 0.35, DAMPING = 0.6, SNAP = 24;
-  const DOCK_H = 120, DOCK_HALF = 240;
   const HIDE_1 = 6000, HIDE_EXTRA = 30000, LOCK = 60000;
+  const listenEl = document.getElementById('o-orb-listen');
+  const transcriptEl = document.getElementById('o-orb-transcript');
+  let listening = false, holdTimer = 0, recorder = null, micStream = null, audioChunks = [];
+  let focusTarget = null;
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
   const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
   let st = Object.assign({ x: null, y: null, count: 0, hiddenAt: 0, hidden: false }, load());
@@ -279,6 +356,29 @@ const ORB_JS: &str = r#"
     popup.style.left = left + 'px';
     popup.style.top = (above ? st.y - h - GAP : st.y + SIZE + GAP) + 'px';
     popup.dataset.side = above ? 'above' : 'below';
+  }
+  // Fling out of the screen: only a strong flick whose trajectory exits the
+  // viewport hides the orb. A plain drag/drop never hides (it just repositions).
+  function flyOut() {
+    const step = () => {
+      vx *= FRICTION; vy *= FRICTION;
+      const x = st.x + vx * 16.7 / 1000, y = st.y + vy * 16.7 / 1000;
+      place(x, y);
+      const cx = x + SIZE / 2, cy = y + SIZE / 2;
+      if (cx < 0 || cy < 0 || cx > window.innerWidth || cy > window.innerHeight) {
+        raf = 0;
+        hideOrb();
+        return;
+      }
+      if (Math.hypot(vx, vy) < 40) {
+        place(clampX(x), clampY(y));
+        st.x = clampX(x); st.y = clampY(y); save(st);
+        raf = 0;
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
   }
   function settle() {
     const step = () => {
@@ -328,16 +428,20 @@ const ORB_JS: &str = r#"
   }
   function returnOrb(resetStreak) {
     clearTimeout(timer); timer = 0;
+    const stored = load();
     st.hidden = false;
     if (resetStreak) { st.count = 0; }
     st.hiddenAt = 0;
-    const p = defaultPos();
-    st.x = p.x; st.y = p.y; save(st);
+    const target = (stored.x != null) ? { x: clampX(stored.x), y: clampY(stored.y) } : defaultPos();
+    st.x = target.x; st.y = target.y; save(st);
     root.classList.remove('is-hidden');
     if (call) call.hidden = true;
-    bubble.style.transition = 'transform 1800ms cubic-bezier(0.22, 1, 0.36, 1)';
-    place(p.x, p.y);
-    setTimeout(() => { bubble.style.transition = ''; }, 1900);
+    const origin = brandCenter();
+    if (origin) {
+      morphFromBrand(origin, target);
+    } else {
+      place(target.x, target.y);
+    }
     beep(660, 0.06, 0.025);
   }
   if (call) {
@@ -360,7 +464,66 @@ const ORB_JS: &str = r#"
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onFocus(); });
 
-  // ── Pointer: click opens popup, drag moves, strong flick/dock hides ─────
+  // ── Hold-to-listen: pulsing mic popup + local dictation via Hex ─────────
+  function setTranscript(text) { if (transcriptEl) transcriptEl.textContent = text; }
+  async function startListening() {
+    if (listening) return;
+    listening = true;
+    moved = true;
+    const ae = document.activeElement;
+    focusTarget = (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ? ae : null;
+    root.dataset.open = 'true';
+    positionPopup();
+    if (listenEl) listenEl.hidden = false;
+    setTranscript('Escuchando…');
+    beep(720, 0.06, 0.03); haptic(25);
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      recorder = new MediaRecorder(micStream);
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) audioChunks.push(ev.data); };
+      recorder.onstop = async () => {
+        const type = (recorder && recorder.mimeType) || 'audio/webm';
+        const blob = new Blob(audioChunks, { type });
+        setTranscript('Transcribiendo…');
+        try {
+          const r = await fetch('/api/v1/assistant/transcribe', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': type },
+            body: blob,
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) { setTranscript(data.error || ('Error ' + r.status)); return; }
+          const text = (data.transcript || '').trim();
+          setTranscript(text || '(sin voz detectada)');
+          if (text && focusTarget && document.contains(focusTarget)) {
+            const proto = focusTarget instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+            setter.call(focusTarget, text);
+            focusTarget.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          beep(880, 0.05, 0.025);
+        } catch (e) { setTranscript('Error al transcribir'); }
+        audioChunks = [];
+      };
+      recorder.start();
+    } catch (err) {
+      setTranscript('Micrófono no disponible');
+      listening = false;
+    }
+  }
+  function stopListening() {
+    if (!listening) return;
+    listening = false;
+    try {
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      else setTranscript('Sin audio');
+    } catch (e) { setTranscript('Sin audio'); }
+    try { if (micStream) micStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    micStream = null;
+  }
+
+  // ── Pointer: click opens popup, hold listens, drag moves, flick-out hides ─
   bubble.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -375,12 +538,24 @@ const ORB_JS: &str = r#"
     samples = [{ t: downAt, x: start.x, y: start.y }];
     bubble.classList.add('dragging');
     if (st.x == null) { const p = defaultPos(); place(p.x, p.y); }
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      holdTimer = 0;
+      if (dragging && !moved && !listening) {
+        dragging = false;
+        bubble.classList.remove('dragging');
+        startListening();
+      }
+    }, 450);
   });
   window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!dragging || listening) return;
     const dx = e.clientX - last.x, dy = e.clientY - last.y;
     last = { x: e.clientX, y: e.clientY };
-    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= dragMin) moved = true;
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= dragMin) {
+      moved = true;
+      clearTimeout(holdTimer); holdTimer = 0;
+    }
     if (!moved) return;
     place(clampX(st.x + dx), clampY(st.y + dy), 0.92);
     const now = performance.now();
@@ -388,6 +563,12 @@ const ORB_JS: &str = r#"
     while (samples.length > 2 && now - samples[0].t > 120) samples.shift();
   });
   const endDrag = (e, cancelled) => {
+    clearTimeout(holdTimer); holdTimer = 0;
+    if (listening) {
+      stopListening();
+      try { bubble.releasePointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
     if (!dragging) return;
     dragging = false;
     bubble.classList.remove('dragging');
@@ -411,9 +592,11 @@ const ORB_JS: &str = r#"
     }
     samples = [];
     const speed = Math.hypot(vx, vy);
-    const cx = st.x + SIZE / 2, cy = st.y + SIZE / 2;
-    const inDock = Math.abs(cx - window.innerWidth / 2) <= DOCK_HALF && cy > window.innerHeight - DOCK_H;
-    if (!cancelled && (speed > flickSpeed || inDock)) { place(st.x, st.y, 1); hideOrb(); return; }
+    if (!cancelled && speed > flickSpeed) {
+      place(st.x, st.y, 1);
+      flyOut();
+      return;
+    }
     if (cancelled) { vx = 0; vy = 0; }
     place(st.x, st.y, 1);
     settle();
@@ -421,6 +604,32 @@ const ORB_JS: &str = r#"
   window.addEventListener('pointerup', (e) => endDrag(e, false));
   window.addEventListener('pointercancel', (e) => endDrag(e, true));
 
+  window.__orbeOpen = () => {
+    root.dataset.open = 'true';
+    positionPopup();
+    beep(720, 0.05, 0.02); haptic(15);
+  };
+  window.__orbeClose = () => { root.dataset.open = 'false'; };
+  // Guide the user to the element a help answer refers to: scroll it into view
+  // (if hidden) and blink a soft glow that fades away within 3 s.
+  window.__orbeGuide = (target) => {
+    let el = null;
+    if (target === 'low-stock') {
+      const b = document.querySelector('.o-badge--low');
+      el = b ? b.closest('li') : null;
+    } else if (target === 'new-product') {
+      el = document.querySelector('.o-btn--primary') || document.querySelector('a[href*="new"]');
+    } else if (target === 'search') {
+      el = document.querySelector('.o-search');
+    } else if (target === 'dirty' || target === 'decision') {
+      el = document.querySelector('.o-alert-card') || document.querySelector('.o-card--fill');
+    }
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('is-help-glow');
+    clearTimeout(el.__glowT);
+    el.__glowT = setTimeout(() => el.classList.remove('is-help-glow'), 3000);
+  };
   document.addEventListener('pointerdown', (e) => {
     if (root.dataset.open === 'true' && !root.contains(e.target)) root.dataset.open = 'false';
   });
@@ -444,8 +653,17 @@ const ORB_JS: &str = r#"
       scheduleReturn();
     }
   } else {
-    place(p.x, p.y);
-    save(st);
+    const origin = brandCenter();
+    if (origin) {
+      // Born from the brand "O": morph white O → orb (<1 s), then glide to the
+      // resting position. Compute the target before any transform is applied.
+      const target = (st.x != null) ? { x: clampX(st.x), y: clampY(st.y) } : defaultPos();
+      st.x = target.x; st.y = target.y; save(st);
+      morphFromBrand(origin, target);
+    } else {
+      place(p.x, p.y);
+      save(st);
+    }
   }
 })();
 "#;

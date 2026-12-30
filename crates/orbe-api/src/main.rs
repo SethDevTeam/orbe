@@ -33,12 +33,15 @@ async fn main() {
         .init();
 
     let runtime = Runtime::boot().await.expect("runtime boot");
+    // One process-wide store: UI server fns share the REST/CLI runtime.
+    orbe_api::ui::server_fns::init_runtime(runtime.clone());
 
     let inventory_state = wire::inventory::InventoryState {
         runtime: runtime.clone(),
     };
     let assistant_state = wire::assistant::AssistantState {
         runtime: runtime.clone(),
+        last_help: std::sync::Arc::new(std::sync::Mutex::new(None)),
     };
     let address = fullstack_address_or_localhost();
 

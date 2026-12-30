@@ -14,6 +14,7 @@ pub mod context;
 pub mod decision;
 pub mod dirty;
 pub mod feedback;
+pub mod help;
 pub mod home;
 pub mod movement;
 pub mod orb;
@@ -42,6 +43,10 @@ pub use dirty::{
 pub use feedback::{
     confidence_label, orb_state_for_task, tldr_from_receipt, tldr_from_task, OrbActivity, OrbFeel,
     OrbState, Tldr,
+};
+pub use help::{
+    build_prompt, candidates, detect_patterns, order_options, pattern_target, HelpOption,
+    HelpPattern, HelpPrompt, HelpTemplate, HelpTone,
 };
 pub use home::{
     build_attention, resolve_package, AttentionItem, AttentionKind, DecisionMemoryEntry,

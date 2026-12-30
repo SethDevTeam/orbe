@@ -4,23 +4,41 @@
 //! `wire::inventory::ApiError` (409 conflict/lease, 422 invalid, 404 not found).
 
 use axum::{
-    extract::{Path, State},
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, State},
+    http::HeaderMap,
+    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
 
 use crate::core::{
     AdjustStockInput, AppContext, AuditEntry, DecisionMemoryEntry, DecisionPackage,
-    DecisionRequest, DetectOptions, NewDecisionPackage, Proposal, Receipt, ResolveDecision, Task,
-    TaskFacts, TaskRequest, UndoInput,
+    DecisionRequest, DetectOptions, HelpPrompt, NewDecisionPackage, Proposal, Receipt,
+    ResolveDecision, Task, TaskFacts, TaskRequest, UndoInput,
 };
+use crate::flow::help::HelpSuggestRequest;
 use crate::flow::{self, context::ContextRequest, DecisionOutcome, HomeView};
 use crate::gate::{Runtime, SystemClock};
 use crate::wire::inventory::ApiError;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub struct AssistantState {
     pub runtime: Runtime,
+    /// Anti-overload cooldown: at most one proactive help prompt per 90 s.
+    pub last_help: Arc<Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
+}
+
+impl AssistantState {
+    /// 90 s cooldown between proactive help prompts.
+    pub fn can_suggest_help(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        let last = *self.last_help.lock().unwrap();
+        last.is_none_or(|t| (now - t).num_seconds() >= 90)
+    }
+    pub fn mark_help(&self, now: chrono::DateTime<chrono::Utc>) {
+        *self.last_help.lock().unwrap() = Some(now);
+    }
 }
 
 pub fn router(state: AssistantState) -> Router {
@@ -38,6 +56,10 @@ pub fn router(state: AssistantState) -> Router {
         .route("/home", get(home))
         .route("/packages", post(create_package))
         .route("/packages/{id}/resolve", post(resolve_package))
+        .route("/transcribe", post(transcribe))
+        .route("/help", post(suggest_help))
+        .route("/help/answer", post(answer_help))
+        .layer(DefaultBodyLimit::max(12 * 1024 * 1024))
         .with_state(state)
 }
 
@@ -188,6 +210,82 @@ async fn dirty_data(State(s): State<AssistantState>) -> Result<Json<Vec<Proposal
     Ok(Json(
         flow::detect_dirty_data(s.runtime.products.as_ref(), DetectOptions::default()).await?,
     ))
+}
+
+/// Local voice dictation: raw audio body → Hex transcript (fully on-device).
+async fn transcribe(
+    State(s): State<AssistantState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> axum::response::Response {
+    let ct = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok());
+    let ext = crate::gate::hex::ext_from_content_type(ct);
+    match s.runtime.hex.transcribe(&body, ext).await {
+        Ok(transcript) => Json(serde_json::json!({ "transcript": transcript })).into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "transcription failed");
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({ "error": error })),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// Proactive help: patterns + decision model pick one help question, with a
+/// 90 s cooldown so the user's decision capacity is never saturated.
+async fn suggest_help(
+    State(s): State<AssistantState>,
+    Json(req): Json<HelpSuggestRequest>,
+) -> Result<Json<Option<HelpPrompt>>, ApiError> {
+    let now = chrono::Utc::now();
+    if !s.can_suggest_help(now) {
+        return Ok(Json(None));
+    }
+    let out = flow::suggest_help(
+        s.runtime.products.as_ref(),
+        s.runtime.harness.as_ref(),
+        s.runtime.decision.as_ref(),
+        s.runtime.decision_fallback.as_ref(),
+        req,
+    )
+    .await?;
+    if out.is_some() {
+        s.mark_help(now);
+    }
+    Ok(Json(out))
+}
+
+#[derive(serde::Deserialize)]
+struct HelpAnswerBody {
+    prompt: HelpPrompt,
+    choice: String,
+    #[serde(default = "default_actor")]
+    actor: String,
+}
+
+fn default_actor() -> String {
+    "ui".into()
+}
+
+async fn answer_help(
+    State(s): State<AssistantState>,
+    Json(body): Json<HelpAnswerBody>,
+) -> Result<Json<DecisionMemoryEntry>, ApiError> {
+    let clock = SystemClock;
+    let entry = flow::answer_help(
+        s.runtime.harness.as_ref(),
+        &clock,
+        &body.prompt,
+        &body.choice,
+        &body.actor,
+    )
+    .await?;
+    s.runtime.invalidate_context();
+    Ok(Json(entry))
 }
 
 /// T45: mission-control home (attention + packages + decision memory).

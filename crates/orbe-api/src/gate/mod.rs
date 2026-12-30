@@ -11,7 +11,13 @@ pub mod rules_model;
 pub mod auth;
 
 #[cfg(feature = "server")]
+pub mod images;
+
+#[cfg(feature = "server")]
 pub mod decision;
+
+#[cfg(feature = "server")]
+pub mod hex;
 
 #[cfg(feature = "server")]
 pub mod surreal;
@@ -23,8 +29,8 @@ pub mod runtime;
 pub mod tracker;
 
 pub use ports::{
-    CategoryRepo, Clock, DecisionModel, HarnessStore, MovementLog, ProductRepo, RepoError,
-    SupplierRepo, SystemClock, TaskTracker,
+    CategoryRepo, Clock, DecisionModel, HarnessStore, MovementLog, ProductImageRepo, ProductRepo,
+    RepoError, StoredImage, SupplierRepo, SystemClock, TaskTracker,
 };
 pub use rules_model::RulesDecisionModel;
 

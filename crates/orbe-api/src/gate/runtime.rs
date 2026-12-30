@@ -7,12 +7,13 @@ use std::sync::Arc;
 use surrealdb::engine::local::Db;
 use surrealdb::Surreal;
 
+use super::hex::HexTranscriber;
 use super::memory::MemoryTaskTracker;
 use super::ports::{DecisionModel, TaskTracker};
 use super::rules_model::RulesDecisionModel;
 use super::surreal::{
-    open, SurrealCategoryRepo, SurrealHarnessStore, SurrealMovementLog, SurrealProductRepo,
-    SurrealSupplierRepo,
+    open, SurrealCategoryRepo, SurrealHarnessStore, SurrealMovementLog, SurrealProductImageRepo,
+    SurrealProductRepo, SurrealSupplierRepo,
 };
 use super::tracker::BrTaskTracker;
 use crate::core::{AppContext, ContextCache, StockMovement, CONTEXT_TTL_SECS};
@@ -27,12 +28,15 @@ pub struct Runtime {
     pub categories: Arc<SurrealCategoryRepo>,
     pub suppliers: Arc<SurrealSupplierRepo>,
     pub harness: Arc<SurrealHarnessStore>,
+    pub images: Arc<SurrealProductImageRepo>,
     /// `br` mirror when `ORBE_TASK_QUEUE=br`; local no-op ids otherwise.
     pub tracker: Arc<dyn TaskTracker>,
     /// D15 decision model from env (`ORBE_DECISION_PROVIDER`), rules by default.
     pub decision: Arc<dyn DecisionModel>,
     /// Always-available rules floor used when `decision` errors or misbehaves.
     pub decision_fallback: Arc<dyn DecisionModel>,
+    /// Local voice dictation bridge (Hex CLI).
+    pub hex: HexTranscriber,
     /// D14 snapshot cache: fresh for `CONTEXT_TTL_SECS`, invalidated on any mutation.
     context_cache: Arc<Mutex<ContextCache>>,
     pub db: Arc<Surreal<Db>>,
@@ -83,6 +87,7 @@ impl Runtime {
         let categories = Arc::new(SurrealCategoryRepo::new(db.clone()));
         let suppliers = Arc::new(SurrealSupplierRepo::new(db.clone()));
         let harness = Arc::new(SurrealHarnessStore::new(db.clone()));
+        let images = Arc::new(SurrealProductImageRepo::new(db.clone()));
         let tracker: Arc<dyn TaskTracker> =
             if std::env::var("ORBE_TASK_QUEUE").is_ok_and(|v| v == "br") {
                 Arc::new(BrTaskTracker)
@@ -97,9 +102,11 @@ impl Runtime {
             categories,
             suppliers,
             harness,
+            images,
             tracker,
             decision,
             decision_fallback,
+            hex: HexTranscriber::from_env(),
             context_cache: Arc::new(Mutex::new(ContextCache::new())),
             db,
         }

@@ -171,6 +171,25 @@ risk, recommendation, risk, status `pending|approved|rejected|deferred`), `resol
 server fns; the `/` Home page renders the attention list, decision cards with approve/defer,
 and decision memory.
 
+## Local dictation (Hex) + product images + proactive help
+
+- **Hex** (`gate/hex.rs`): `POST /api/v1/assistant/transcribe` (raw audio body) writes a temp
+  file and runs `hex transcribe <file> --json` (Hex decodes webm/opus, wav, ogg, mp3… on
+  device with its local model). Env `ORBE_HEX_BIN` (default `hex`), `ORBE_HEX_LANGUAGE`
+  (optional). Failure/empty audio → `503 {"error": …}`; nothing leaves the machine.
+- **Images** (`gate/images.rs`, `gate/surreal/image.rs`): `POST /products/{id}/image` runs
+  ImageMagick (validates image, ≤25 MB source): webp thumb ≤160 px, JPEG XL ≤1600 px looped
+  down in quality/size until **≤ 1 MB**, original bytes preserved. Stored in `product_image`
+  (base64); `GET …/image/thumb|zoom|original` serve them (`image/webp`, `image/jpeg`,
+  original mime). Invalid upload → `422`, missing product → `404`.
+- **Proactive help** (`core/help.rs`, `flow/help.rs`): deterministic patterns (low stock,
+  dirty proposals, pending decision, empty, >12 products) → candidate templates → decision
+  model chooses one question (or `ninguna_pregunta`); options capped at 3 and ordered
+  `negative → neutral → positive`. `POST /api/v1/assistant/help` has a **90 s server cooldown**
+  (`AssistantState.last_help`); `POST /help/answer` records the choice in decision memory.
+  Server fns `suggest_help`/`answer_help` drive the orb popup (client loop: 9 s idle, then
+  every 45 s).
+
 ## Storage
 
 SurrealDB (kv-mem in dev, a real deployment in prod). Schema lives in

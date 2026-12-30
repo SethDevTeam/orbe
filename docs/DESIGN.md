@@ -105,10 +105,17 @@ the root, interactive bubble + handle only):
 - **Sound + haptics on by default** (no toggle): short Web Audio tones by state
   (660 Hz neutral, 880 Hz `Listo`, 440 Hz `Necesita tu decisión`) and `navigator.vibrate`
   (15 ms, 30 ms for decisions), unlocked on the first pointer gesture.
+- **Birth from the brand:** the topbar `Orbe` uses **Poppins** (`--o-font-brand`); its `O` is
+  a perfect circle with a purple/stardust glow. On launch/call the orb starts at the `O`
+  center, the letter gets `.is-away` (opacity 0, slight blur/rotate) for ≤ 5 s and returns
+  subtly while the orb glides to its resting spot.
 - **Drag physics (BubbleStatus-inspired):** pointer drag with 4 px threshold, inertia with
   friction 0.92, edge bounce restitution 0.35, edge snap 24 px; a click (< 6 px, < 300 ms)
-  opens the popup. Strong flick (> 1600 px/s) or dropping into the bottom-center dock band
-  (120 px tall × 480 px wide) hides the orb.
+  opens the popup; a drop only repositions. A strong flick (> 1600 px/s) whose trajectory
+  **leaves the viewport** hides the orb (`flyOut`); it never hides while still on screen.
+- **Hold to listen:** holding > 450 ms starts a listening popup (`.o-orb-listen`) with a
+  pulsing mic (`.o-orb-mic`) and live transcript; release stops the recorder and posts the
+  clip to `/api/v1/assistant/transcribe` (local Hex dictation).
 - **Hide streak (`core/orb.rs`):** 1st hide returns slowly in **6 s** (< 10 s); 2nd hide
   stays hidden **36 s** (6 s + 30 s extra; the streak survives auto-returns); 3rd+ hide is
   **locked** — it only returns on an explicit call (`Llamar al orbe` handle) or a
@@ -128,6 +135,7 @@ latin + latin-ext; licenses in `public/fonts/`):
 | `--o-font-data` | **Iosvmata** | N-R-K/Iosvmata, OFL (Iosevka-derived) | figures with `tabular-nums`: stock, prices, quantities, SKUs, keypad, codes |
 | `--o-font-condensed` | **Pragmasevka** | shytikov/pragmasevka, OFL (Iosevka-derived) | dense structure: tables, product lists/descriptions, card meta, badges, TLDR steps/evidence, scroll hints |
 | `--o-font-orb` | **Chakra Petch** | Google Fonts (OFL) | the orb's own identity: floating character popups, call handle |
+| `--o-font-brand` | **Poppins** | Google Fonts (OFL) | the `Orbe` wordmark / brand `O` (perfect circle the orb is born from) |
 
 Rules: never set prose or long descriptions in the data face; never set numeric columns in
 the body face (use `tabular-nums` data). `--o-font-mono` is an alias of `--o-font-data`.
